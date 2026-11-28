@@ -4,6 +4,11 @@
 // UPDATED (Nov 2026): captures the car's position before the gameplay scene
 // unloads, so the pause menu can offer "Where I left off". Changes are marked
 // "NEW (resume choice)".
+//
+// UPDATED (28 Nov 2026): if the Resume Spawn slot is empty, it now finds
+// ResumeSpawnController by itself (same GameObject first, then the scene) and
+// logs a warning. A broken Inspector link no longer fails silently.
+// Changes are marked "NEW (auto-find)".
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using RelaxingDrive.Core;      // NEW (resume choice)
@@ -44,7 +49,7 @@ namespace RelaxingDrive.UI
 
         // NEW (resume choice)
         [Header("Resume Position")]
-        [Tooltip("Captures the car's position before pausing. Leave empty to always resume at the start.")]
+        [Tooltip("Captures the car's position before pausing. Found automatically if left empty.")]
         [SerializeField] private ResumeSpawnController resumeSpawn;
 
         [SerializeField] private bool showDebugLogs = true;
@@ -55,6 +60,24 @@ namespace RelaxingDrive.UI
         // Guard: stops a second press loading the pause scene twice
         // while the first load is still in progress.
         private bool isEnteringPause = false;
+
+        // NEW (auto-find): Inspector links break silently when a component is
+        // removed/re-added or a prefab is reverted. If the slot is empty, look
+        // for the controller ourselves and warn, so the link can be fixed.
+        private void Awake()
+        {
+            if (resumeSpawn != null) return;
+
+            resumeSpawn = GetComponent<ResumeSpawnController>();
+            if (resumeSpawn == null)
+                resumeSpawn = FindFirstObjectByType<ResumeSpawnController>();
+
+            if (resumeSpawn != null)
+                Debug.LogWarning($"[PauseFlowManager] Resume Spawn slot was empty - auto-found it on '{resumeSpawn.name}'. " +
+                                 "Drag it into the slot to silence this warning.");
+            else
+                Debug.LogWarning("[PauseFlowManager] No ResumeSpawnController in the scene - Resume will always use the start position.");
+        }
 
         private void Start()
         {
