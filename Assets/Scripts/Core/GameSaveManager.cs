@@ -9,6 +9,14 @@
 //
 // UPDATED (Nov 2026): saves/loads/resets SightingManager's Local and Remote
 // sighting lists (save version 2). Changes are marked "NEW (sightings)".
+//
+// UPDATED (28 Nov 2026): saves/loads the time of day (save version 3).
+// Changes are marked "NEW (time save)".
+//   - Save: from TimeOfDayManager if it exists; while the pause menu is open
+//     (no clock in that scene) from ResumeSpawnHandoff instead.
+//   - Load: straight into TimeOfDayManager if it exists; otherwise parked in
+//     ResumeSpawnHandoff, and the clock picks it up in its Awake.
+//   - New Game: ResumeSpawnHandoff.ClearAll() so no old time leaks in.
 
 using System.Collections.Generic;
 using System.IO;
@@ -218,6 +226,7 @@ namespace RelaxingDrive.Core
                     Debug.Log($"- Zones Visited: {saveData.zoneIDs.Count}");
                     Debug.Log($"- Animals Discovered: {saveData.discoveredAnimals.Count}");
                     Debug.Log($"- Local/Remote Sightings: {saveData.localSightings.Count}/{saveData.remoteSightings.Count}"); // NEW (sightings)
+                    Debug.Log($"- Time of Day: {(saveData.hasTimeOfDay ? saveData.timeOfDay.ToString() : "none")}"); // NEW (time save)
                     Debug.Log($"- Buildings Activated: {saveData.activatedBuildingIDs.Count}");
                     Debug.Log("[GameSaveManager] ✅ Save successful!");
                 }
@@ -322,6 +331,19 @@ namespace RelaxingDrive.Core
                 Debug.Log($"[GameSaveManager] Saved {saveData.localSightings.Count} local / {saveData.remoteSightings.Count} remote sightings");
             }
 
+            // NEW (time save): the live clock if there is one, else the paused snapshot.
+            if (TimeOfDayManager.Instance != null)
+            {
+                saveData.timeOfDay = TimeOfDayManager.Instance.GetState();
+                saveData.hasTimeOfDay = true;
+            }
+            else if (ResumeSpawnHandoff.PeekTime(out TimeOfDayState pausedTime))
+            {
+                saveData.timeOfDay = pausedTime;
+                saveData.hasTimeOfDay = true;
+            }
+            Debug.Log($"[GameSaveManager] Time of day: {(saveData.hasTimeOfDay ? saveData.timeOfDay.ToString() : "none to save")}");
+
             // Collect activated building IDs
             saveData.activatedBuildingIDs = activatedBuildingsRuntime.ToList();
             Debug.Log($"[GameSaveManager] Collected {saveData.activatedBuildingIDs.Count} activated buildings");
@@ -354,6 +376,17 @@ namespace RelaxingDrive.Core
             {
                 SightingManager.Instance.LoadSightingData(saveData.localSightings, saveData.remoteSightings);
                 Debug.Log($"[GameSaveManager] Loaded {saveData.localSightings.Count} local / {saveData.remoteSightings.Count} remote sightings");
+            }
+
+            // NEW (time save): v1/v2 saves have no time - those start at Day 1 Morning.
+            if (saveData.hasTimeOfDay)
+            {
+                if (TimeOfDayManager.Instance != null)
+                    TimeOfDayManager.Instance.SetTime(saveData.timeOfDay);
+                else
+                    ResumeSpawnHandoff.CaptureTime(saveData.timeOfDay); // the clock takes it in its Awake
+
+                Debug.Log($"[GameSaveManager] Loaded time of day: {saveData.timeOfDay}");
             }
 
             // Restore activated buildings
@@ -479,6 +512,10 @@ namespace RelaxingDrive.Core
 
             // Step 3: Clear runtime tracking
             activatedBuildingsRuntime.Clear();
+
+            // NEW (time save): forget any paused car position AND time of day,
+            // so the new game starts at the spawn on Day 1 Morning.
+            ResumeSpawnHandoff.ClearAll();
 
             // Step 4: Destroy DontDestroyOnLoad singletons to prevent duplicates
             Debug.Log("[GameSaveManager] Destroying persistent singletons before reload...");

@@ -1,83 +1,69 @@
-/* Dialogue.uss - Stylesheet for Dialogue UI */
+/* Dialogue.uss
+   Location: Assets/Scripts/UI/USS/Dialogue.uss
 
-/* Main Dialogue Panel */
-.dialogue-panel {
+   Bottom-centre dialogue box. HIDDEN BY DEFAULT (opacity 0) - the controller
+   adds .dialogue-box--visible to show it, and the transition fades it in/out.
+   Sizes checked for 1280x800 (Steam Deck): text 22px, smallest text 16px. */
+
+.dialogue-root {
     position: absolute;
-    bottom: 50px;
-    left: 50%;
-    translate: -50% 0;
-    width: 80%;
-    max-width: 800px;
-    background-color: rgba(30, 30, 40, 0.95);
-    border-radius: 15px;
-    padding: 20px;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    justify-content: flex-end;   /* push the box to the bottom */
+    align-items: center;         /* and centre it */
+    padding-bottom: 6%;
+}
+
+.dialogue-box {
+    width: 60%;
+    min-width: 520px;
+    max-width: 900px;
+    padding: 16px 22px 12px 22px;
+    background-color: rgba(30, 24, 18, 0.88);
     border-width: 2px;
-    border-color: rgba(255, 255, 255, 0.2);
-}
-
-/* Speaker Section */
-.speaker-section {
-    flex-direction: row;
-    align-items: center;
-    margin-bottom: 15px;
-}
-
-/* Portrait Image */
-.portrait {
-    width: 60px;
-    height: 60px;
-    border-radius: 50%;
-    background-color: rgba(255, 255, 255, 0.1);
-    margin-right: 15px;
-}
-
-/* Speaker Name */
-.speaker-name {
-    font-size: 22px;
-    color: rgb(255, 220, 150);
-    -unity-font-style: bold;
-}
-
-/* Dialogue Content Area */
-.dialogue-content {
-    background-color: rgba(0, 0, 0, 0.3);
+    border-color: rgba(232, 196, 120, 0.6);
     border-radius: 10px;
-    padding: 15px;
-    margin-bottom: 15px;
-    min-height: 80px;
+
+    /* Hidden state + slide-up fade */
+    opacity: 0;
+    translate: 0 12px;
+    transition-property: opacity, translate;
+    transition-duration: 0.2s, 0.2s;
 }
 
-/* Dialogue Text */
-.dialogue-text {
+.dialogue-box--visible {
+    opacity: 1;
+    translate: 0 0;
+}
+
+.dialogue-speaker {
     font-size: 18px;
-    color: rgb(240, 240, 240);
-    white-space: normal;
-    -unity-text-align: upper-left;
+    -unity-font-style: bold;
+    color: rgb(240, 190, 90);    /* warm gold for NPCs */
+    margin: 0 0 6px 0;
+    padding: 0;
 }
 
-/* Button Container */
-.button-container {
-    flex-direction: row;
-    justify-content: flex-end;
+/* Player lines: cool blue name, aligned right - reads like a chat reply */
+.dialogue-box--player .dialogue-speaker {
+    color: rgb(140, 200, 230);
+    -unity-text-align: upper-right;
 }
 
-/* Continue Button */
-.continue-button {
-    background-color: rgba(100, 150, 200, 0.8);
-    color: rgb(255, 255, 255);
+.dialogue-text {
+    font-size: 22px;
+    color: rgb(245, 240, 230);
+    white-space: normal;         /* wrap long lines */
+    margin: 0;
+    padding: 0;
+}
+
+.dialogue-continue {
     font-size: 16px;
-    padding: 10px 20px;
-    border-radius: 8px;
-    border-width: 0;
-    transition-duration: 0.2s;
-}
-
-.continue-button:hover {
-    background-color: rgba(120, 170, 220, 1);
-    scale: 1.05;
-}
-
-.continue-button:active {
-    background-color: rgba(80, 130, 180, 1);
-    scale: 0.95;
+    color: rgba(245, 240, 230, 0.7);
+    -unity-text-align: lower-right;
+    margin: 10px 0 0 0;
+    padding: 0;
 }

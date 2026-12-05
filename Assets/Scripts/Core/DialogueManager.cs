@@ -1,124 +1,151 @@
 // DialogueManager.cs
+// Location: Assets/Scripts/Core/DialogueManager.cs  (replaces the old DialogueManager.cs)
+//
+// The "brain" of a conversation: which conversation is playing and which line
+// we're on. It does NOT read input and does NOT draw UI.
+//
+//   Who presses the button?  OnFootState (it already owns the Interact button
+//                            on foot) calls AdvanceDialogue().
+//   Who draws the box?       DialogueUIController listens to the events below
+//                            (Observer pattern), so this class never knows the UI exists.
+//
+// REPLACED (Dec 2026):
+//   - Lines now carry their own speaker (Player / NPC take turns).
+//   - Runs each line's optional DialogueAction when the line is shown.
+//   - No legacy Input.GetKey - advancing is driven by the Input System via OnFootState.
+//   - Scene singleton (no DontDestroyOnLoad), matching PlayerStateManager, and a
+//     missing instance returns null quietly instead of logging an error.
+//   - Method names kept (StartDialogue / AdvanceDialogue / EndDialogue /
+//     IsDialogueActive) so InteractableObject still compiles.
+
 using System;
 using UnityEngine;
 using RelaxingDrive.Data;
 
 namespace RelaxingDrive.Core
 {
-    /// <summary>
-    /// Manages dialogue state and progression.
-    /// Follows Single Responsibility Principle - only handles dialogue logic.
-    /// UI observes this through events.
-    /// </summary>
     public class DialogueManager : MonoBehaviour
     {
-        // Singleton instance
-        private static DialogueManager instance;
-        public static DialogueManager Instance
-        {
-            get
-            {
-                if (instance == null)
-                {
-                    Debug.LogError("DialogueManager instance is null!");
-                }
-                return instance;
-            }
-        }
-        
-        // Events for UI to observe (Observer Pattern)
+        /// <summary>The manager in the current scene, or null if none has been placed.</summary>
+        public static DialogueManager Instance { get; private set; }
+
+        #region Events
+
+        /// <summary>A conversation has begun (fired before its first line).</summary>
         public event Action<DialogueData> OnDialogueStarted;
-        public event Action<string, string> OnDialogueLineChanged; // (speakerName, lineText)
-        public event Action OnDialogueEnded;
-        
-        // Current dialogue state
+
+        /// <summary>A line is now showing. Passes (line, index, total line count).</summary>
+        public event Action<DialogueLine, int, int> OnDialogueLineChanged;
+
+        /// <summary>The conversation finished (or was cut short).</summary>
+        public event Action<DialogueData> OnDialogueEnded;
+
+        #endregion
+
+        [Header("Debug")]
+        [SerializeField] private bool showDebugLogs = false;
+
         private DialogueData currentDialogue;
         private int currentLineIndex;
-        private bool isDialogueActive;
-        
-        public bool IsDialogueActive => isDialogueActive;
-        
+
+        public bool IsDialogueActive => currentDialogue != null;
+        public DialogueData CurrentDialogue => currentDialogue;
+
         private void Awake()
         {
-            // Singleton setup
-            if (instance != null && instance != this)
+            if (Instance != null && Instance != this)
             {
-                Destroy(gameObject);
+                Debug.LogWarning("[DialogueManager] A second DialogueManager was found - removing it.", this);
+                Destroy(this);
                 return;
             }
-            
-            instance = this;
-            DontDestroyOnLoad(gameObject);
+            Instance = this;
         }
-        
-        /// <summary>
-        /// Starts a new dialogue sequence
-        /// </summary>
-        public void StartDialogue(DialogueData dialogueData)
+
+        private void OnDestroy()
         {
-            if (dialogueData == null || dialogueData.LineCount == 0)
-            {
-                Debug.LogWarning("Cannot start dialogue - no data or empty lines");
-                return;
-            }
-            
-            currentDialogue = dialogueData;
-            currentLineIndex = 0;
-            isDialogueActive = true;
-            
-            // Notify UI that dialogue started
-            OnDialogueStarted?.Invoke(currentDialogue);
-            
-            // Display first line
-            DisplayCurrentLine();
+            if (Instance == this) Instance = null;
         }
-        
+
         /// <summary>
-        /// Advances to the next dialogue line
+        /// Starts a conversation from its first line.
+        /// Returns false (and does nothing) if one is already playing or the data is empty.
         /// </summary>
+        public bool StartDialogue(DialogueData dialogue)
+        {
+            if (IsDialogueActive)
+            {
+                Debug.LogWarning($"[DialogueManager] Can't start '{(dialogue != null ? dialogue.name : "null")}' - " +
+                                 $"'{currentDialogue.name}' is still playing.", this);
+                return false;
+            }
+
+            if (dialogue == null || dialogue.LineCount == 0)
+            {
+                Debug.LogWarning("[DialogueManager] Can't start dialogue - no DialogueData, or it has no lines.", this);
+                return false;
+            }
+
+            currentDialogue = dialogue;
+            currentLineIndex = 0;
+            Log($"Started '{dialogue.name}' ({dialogue.LineCount} lines)");
+
+            OnDialogueStarted?.Invoke(currentDialogue);
+            ShowCurrentLine();
+            return true;
+        }
+
+        /// <summary>Moves to the next line, or ends the conversation after the last one.</summary>
         public void AdvanceDialogue()
         {
-            if (!isDialogueActive)
-                return;
-            
+            if (!IsDialogueActive) return;
+
             currentLineIndex++;
-            
-            // Check if we've reached the end
+
             if (currentLineIndex >= currentDialogue.LineCount)
             {
                 EndDialogue();
                 return;
             }
-            
-            DisplayCurrentLine();
+
+            ShowCurrentLine();
         }
-        
-        /// <summary>
-        /// Ends the current dialogue
-        /// </summary>
+
+        /// <summary>Ends the conversation now. Safe to call when nothing is playing.</summary>
         public void EndDialogue()
         {
-            isDialogueActive = false;
+            if (!IsDialogueActive) return;
+
+            // Clear state BEFORE notifying, so listeners see IsDialogueActive == false.
+            DialogueData ended = currentDialogue;
             currentDialogue = null;
             currentLineIndex = 0;
-            
-            // Notify UI that dialogue ended
-            OnDialogueEnded?.Invoke();
+
+            Log($"Ended '{ended.name}'");
+            OnDialogueEnded?.Invoke(ended);
         }
-        
-        /// <summary>
-        /// Displays the current line to observers
-        /// </summary>
-        private void DisplayCurrentLine()
+
+        private void ShowCurrentLine()
         {
-            if (currentDialogue == null)
-                return;
-            
-            string lineText = currentDialogue.dialogueLines[currentLineIndex];
-            string speakerName = currentDialogue.speakerName;
-            
-            // Notify UI to update
-            OnDialogueLineChanged?.Invoke(speakerName, lineText);
+            DialogueLine line = currentDialogue.GetLine(currentLineIndex);
+            if (line == null) return;
+
+            Log($"Line {currentLineIndex + 1}/{currentDialogue.LineCount} - {line.SpeakerName}: {line.Text}");
+
+            // UI first, THEN the action - so "here you go" is on screen
+            // at the moment the sausage roll is handed over.
+            OnDialogueLineChanged?.Invoke(line, currentLineIndex, currentDialogue.LineCount);
+
+            if (line.Action != null)
+            {
+                Log($"Running action '{line.Action.name}'");
+                line.Action.Execute();
+            }
+        }
+
+        private void Log(string message)
+        {
+            if (showDebugLogs) Debug.Log($"[DialogueManager] {message}", this);
         }
     }
 }

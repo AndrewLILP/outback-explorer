@@ -1,0 +1,15 @@
+<!-- DayCycle.uxml
+     Location: Assets/Scripts/UI/UXML/DayCycle.uxml
+     Stylesheet: Assets/Scripts/UI/USS/DayCycle.uss (full project path, same style as HUD.uxml)
+     Day label (top-right) + new-day card (upper-centre). Driven by DayCycleUI.cs.
+     Everything is picking-mode Ignore so it never blocks mouse/gamepad UI. -->
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <Style src="project://database/Assets/Scripts/UI/USS/DayCycle.uss" />
+    <ui:VisualElement name="DayCycleRoot" class="daycycle-root" picking-mode="Ignore">
+        <ui:Label name="DayLabel" class="day-label" text="Day 1 · Morning" picking-mode="Ignore" />
+        <ui:VisualElement name="DayCard" class="day-card day-card--hidden" picking-mode="Ignore">
+            <ui:Label name="DayCardTitle" class="day-card-title" text="A new day is dawning" picking-mode="Ignore" />
+            <ui:Label name="DayCardMessage" class="day-card-message" text="Day 2 begins soon" picking-mode="Ignore" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

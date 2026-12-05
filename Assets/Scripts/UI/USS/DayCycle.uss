@@ -1,0 +1,70 @@
+/* DayCycle.uss
+   Location: Assets/Scripts/UI/USS/DayCycle.uss
+   Same palette as HUD.uss (dark brown card, brass border, cream text).
+   Sizes stay at 13px+ for Steam Deck readability at 1280x800. */
+
+.daycycle-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+/* Top-right: "Day 1 · Morning" */
+.day-label {
+    position: absolute;
+    top: 30px;
+    right: 30px;
+    font-size: 13px;
+    color: rgb(238, 230, 214);
+    background-color: rgba(44, 38, 28, 0.85);
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgba(196, 164, 105, 0.55);
+    padding: 6px 12px;
+    margin: 0;
+    -unity-text-align: middle-center;
+}
+
+/* Upper-centre card, above where the award / speed messages sit.
+   Centring: put the card's left edge at 50% of the screen, then slide it back
+   by half its own width (translate -50%). Auto margins don't centre absolute
+   elements in UI Toolkit, which is why the first version sat top-left. */
+.day-card {
+    position: absolute;
+    top: 18%;
+    left: 50%;
+    translate: -50% 0;
+    width: 340px;
+    align-items: center;
+    background-color: rgba(44, 38, 28, 0.9);
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: rgba(196, 164, 105, 0.55);
+    padding: 14px 18px;
+    opacity: 1;
+    transition-property: opacity;
+    transition-duration: 0.6s;   /* keep in sync with DayCycleUI.FadeSeconds */
+}
+
+.day-card--hidden {
+    opacity: 0;
+}
+
+.day-card-title {
+    font-size: 20px;
+    -unity-font-style: bold;
+    color: rgb(196, 164, 105);   /* brass */
+    -unity-text-align: middle-center;
+    margin: 0 0 4px 0;
+    padding: 0;
+}
+
+.day-card-message {
+    font-size: 14px;
+    color: rgb(238, 230, 214);
+    -unity-text-align: middle-center;
+    margin: 0;
+    padding: 0;
+}

@@ -11,8 +11,14 @@
 // It is NOT written to disk; it's a short-lived "note passed between scenes".
 // (Saving position to the save file is a separate job for GameSaveManager.)
 //
-// LATER: when the time-of-day system exists, add its current time here too
-// (capture on pause, restore on resume) so the time doesn't change.
+// UPDATED (28 Nov 2026): also carries the time of day (stage 2 of the day
+// cycle). Changes are marked "NEW (time save)".
+//   - The time is kept SEPARATE from the car position: the player keeps their
+//     time whichever Resume button they pick, including "Return to start position".
+//   - Clear()    = forget the car position only (unchanged behaviour).
+//   - ClearAll() = forget position AND time (New Game, every Play in the Editor).
+//   - While the pause menu is open there is no TimeOfDayManager, so
+//     GameSaveManager reads PeekTime() to save the time from here.
 //
 // This class only HOLDS data. ResumeSpawnController (gameplay scene) captures
 // and applies it; PauseMenuSceneController sets the player's choice.
@@ -59,17 +65,54 @@ namespace RelaxingDrive.Core
         /// <summary>Called by the pause menu when the player picks an option.</summary>
         public static void SetMode(ResumeSpawnMode mode) => Mode = mode;
 
-        /// <summary>Forget the snapshot (after it's used, or on New Game).</summary>
+        /// <summary>Forget the car snapshot (after it's used). Keeps the time of day.</summary>
         public static void Clear()
         {
             HasSnapshot = false;
             Mode = ResumeSpawnMode.StartPosition;
         }
 
+        // ===== NEW (time save) =================================================
+
+        public static bool HasTimeSnapshot { get; private set; }
+        private static TimeOfDayState timeSnapshot;
+
+        /// <summary>Store the clock: on pause, or when a save loads before the clock exists.</summary>
+        public static void CaptureTime(TimeOfDayState state)
+        {
+            timeSnapshot = state;
+            HasTimeSnapshot = true;
+        }
+
+        /// <summary>Read the stored time WITHOUT removing it (used to save from the pause menu).</summary>
+        public static bool PeekTime(out TimeOfDayState state)
+        {
+            state = timeSnapshot;
+            return HasTimeSnapshot;
+        }
+
+        /// <summary>Read the stored time AND remove it, so it can only be applied once.</summary>
+        public static bool TryTakeTime(out TimeOfDayState state)
+        {
+            state = timeSnapshot;
+            bool had = HasTimeSnapshot;
+            HasTimeSnapshot = false;
+            return had;
+        }
+
+        /// <summary>Forget everything - position and time. Used for New Game.</summary>
+        public static void ClearAll()
+        {
+            Clear();
+            HasTimeSnapshot = false;
+        }
+
+        // ===== END NEW =========================================================
+
         // Statics survive between Play sessions in the Editor if "Enter Play Mode
         // Options" has domain reload turned off. This resets them on every Play,
         // so an old snapshot can never leak into a new test run.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetOnPlay() => Clear();
+        private static void ResetOnPlay() => ClearAll();   // CHANGED (time save): was Clear()
     }
 }

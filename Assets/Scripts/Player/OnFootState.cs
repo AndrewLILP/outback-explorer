@@ -13,7 +13,25 @@
 //   - The car only counts as a target while PlayerStateManager.CarEntryLocked
 //     is false (FuelPump locks it while refuelling). When the lock lifts, the
 //     target changes to Car and the normal "Enter Car" prompt shows by itself.
+//
+// UPDATED (Nov 2026, balloon): changes marked "NEW (balloon)".
+//   - A third on-foot interaction: climbing into a hot air balloon
+//     (BalloonLaunchPoint -> PlayerStateManager.SwitchToBallooning).
+//     Priority when several are in reach: board, balloon, car.
+//   - Stepping out of the balloon reuses SetArrivalPoint (the balloon's step-off spot).
+//
+// UPDATED (Dec 2026, dialogue): changes marked "NEW (dialogue)".
+//   - A fourth on-foot interaction: talking to a TalkableNPC (e.g. the shopkeeper).
+//     Priority: board, balloon, NPC, car.
+//   - While talking, this state stays active (no new PlayerState needed - the
+//     player is still on foot, just standing still). Walking is paused, the
+//     player turns to face the NPC, and Interact (E / A) advances the
+//     conversation instead of picking a target.
+//   - Because THIS class is the only thing reading Interact on foot, the press
+//     that starts a conversation can never also skip its first line, and the
+//     press that ends it can never instantly start it again.
 using UnityEngine;
+using RelaxingDrive.Core;  // NEW (dialogue): DialogueManager
 using RelaxingDrive.World;
 using StarterAssets;
 
@@ -22,7 +40,7 @@ namespace RelaxingDrive.Player
     /// <summary>
     /// State when player is walking around (not in car).
     /// Handles character controller movement and interaction detection.
-    /// Shows an input-aware "[E] / (A) Enter Car" or "Hop on board" prompt.
+    /// Shows an input-aware "[E] / (A) Enter Car", "Hop on board", "Climb in" or "Talk" prompt.
     ///
     /// Supports two walking-controller paths:
     /// - Starter Assets ThirdPersonController (RCC/Steam scene) - that component
@@ -35,9 +53,8 @@ namespace RelaxingDrive.Player
     /// </summary>
     public class OnFootState : PlayerState
     {
-        // NEW (river): what the Interact button would do right now.
-        private enum PromptTarget { None, Car, Board, Balloon } // NEW (balloon): Balloon
- 
+        // NEW (river / balloon / dialogue): what the Interact button would do right now.
+        private enum PromptTarget { None, Car, Board, Balloon, Talk }
 
         // NEW (river): camera tilt (degrees down) when arriving somewhere, e.g. off the SUP.
         // Matches FloatingState's default view so the hand-off feels continuous.
@@ -59,15 +76,21 @@ namespace RelaxingDrive.Player
                                                   // footprint; slightly generous for smaller cars (Coupe, F1)
                                                   // but avoids the prompt feeling unresponsive near big vehicles
 
-        // NEW (river): current interaction target and the board in reach (if any)
+        // NEW (river / balloon): current interaction target and the ride in reach (if any)
         private PromptTarget currentTarget = PromptTarget.None;
         private RiverLaunchPoint nearbyLaunch;
-
-        // NEW (river): one-off arrival point instead of "next to the car"
-
         private BalloonLaunchPoint nearbyBalloon; // NEW (balloon)
 
+        // NEW (dialogue): NPC in reach, and conversation state
+        private TalkableNPC nearbyNpc;
+        private bool isTalking;
 
+        // NEW (dialogue): Starter Assets pieces paused while talking (found on first use)
+        private ThirdPersonController walkController;
+        private StarterAssetsInputs starterInputs;
+        private Animator animator;
+
+        // NEW (river): one-off arrival point instead of "next to the car"
         private bool hasArrivalPoint;
         private Vector3 arrivalPosition;
         private Quaternion arrivalRotation;
@@ -76,7 +99,7 @@ namespace RelaxingDrive.Player
 
         /// <summary>
         /// NEW (river): the next Enter() places the player here instead of beside the car.
-        /// Used once, then forgotten.
+        /// Used once, then forgotten. Also used by the balloon's step-off spot.
         /// </summary>
         public void SetArrivalPoint(Vector3 position, Quaternion rotation)
         {
@@ -95,6 +118,8 @@ namespace RelaxingDrive.Player
             currentTarget = PromptTarget.None;
             nearbyLaunch = null;
             nearbyBalloon = null; // NEW (balloon)
+            nearbyNpc = null;     // NEW (dialogue)
+            isTalking = false;    // NEW (dialogue)
 
             // Detect which walking controller this scene's playerCharacter uses.
             // Starter Assets' ThirdPersonController owns its own CharacterController,
@@ -133,7 +158,7 @@ namespace RelaxingDrive.Player
                 Debug.LogWarning("[OnFootState] InteractionPromptUI not found in scene!");
             }
 
-            // NEW (river): arriving from a river craft -> the landing spot.
+            // NEW (river): arriving from a ride (river craft landing or balloon step-off spot).
             // Otherwise (getting out of the car) -> next to the car, right side
             // for Australian driving. The CharacterController is still OFF here,
             // which is what makes setting the position directly safe.
@@ -143,7 +168,7 @@ namespace RelaxingDrive.Player
                 hasArrivalPoint = false;
 
                 // NEW (river): the walking controller remembers the camera angle from
-                // BEFORE the float, so it would swing round to that old angle (often in
+                // BEFORE the ride, so it would swing round to that old angle (often in
                 // front of the player). Point it the way the player now faces instead.
                 if (usesExternalController)
                 {
@@ -215,6 +240,14 @@ namespace RelaxingDrive.Player
 
         public override void Update()
         {
+            // NEW (dialogue): mid-conversation, Interact only advances the dialogue.
+            // No walking (legacy path), no target checks, no other interactions.
+            if (isTalking)
+            {
+                UpdateTalking();
+                return;
+            }
+
             // Starter Assets' ThirdPersonController drives its own movement, gravity,
             // jumping, and camera-target rotation in its own Update()/LateUpdate() -
             // nothing for this state to do there. The legacy path still needs it.
@@ -285,27 +318,27 @@ namespace RelaxingDrive.Player
         }
 
         /// <summary>
-        /// NEW (river): replaces CheckCarProximity. Works out what Interact would do
-        /// right now (board, car or nothing) and only touches the prompt when that changes.
+        /// NEW (river / balloon / dialogue): works out what Interact would do right now
+        /// (board, balloon, NPC, car or nothing) and only touches the prompt when that changes.
+        /// Priority: board, balloon, NPC, car - the more specific, closer-range things win.
         /// </summary>
-        /// 
-        // 4. REPLACE the whole UpdateInteractionTarget method:
         private void UpdateInteractionTarget()
         {
             Vector3 playerPosition = stateManager.PlayerCharacter.transform.position;
 
             nearbyLaunch = RiverLaunchPoint.FindInRange(playerPosition);
             nearbyBalloon = BalloonLaunchPoint.FindInRange(playerPosition); // NEW (balloon)
+            nearbyNpc = TalkableNPC.FindInRange(playerPosition);            // NEW (dialogue)
 
             float distanceToCar = Vector3.Distance(playerPosition, stateManager.CarGameObject.transform.position);
 
             // NEW (fuel): a locked car (refuelling) is never a target - no prompt, no entry.
             bool carAvailable = distanceToCar <= carInteractionRange && !stateManager.CarEntryLocked;
 
-            // Priority: board, balloon, car - the more specific, closer-range things win.
             PromptTarget target =
                 nearbyLaunch != null ? PromptTarget.Board :
                 nearbyBalloon != null ? PromptTarget.Balloon : // NEW (balloon)
+                nearbyNpc != null ? PromptTarget.Talk :        // NEW (dialogue)
                 carAvailable ? PromptTarget.Car :
                 PromptTarget.None;
 
@@ -316,6 +349,7 @@ namespace RelaxingDrive.Player
             {
                 case PromptTarget.Board:   ShowPrompt(nearbyLaunch.PromptText); break;
                 case PromptTarget.Balloon: ShowPrompt(nearbyBalloon.PromptText); break; // NEW (balloon)
+                case PromptTarget.Talk:    ShowPrompt(nearbyNpc.PromptText); break;     // NEW (dialogue)
                 case PromptTarget.Car:     ShowPrompt("Enter Car"); break;
                 default:                   HidePrompt(); break;
             }
@@ -323,12 +357,10 @@ namespace RelaxingDrive.Player
             Debug.Log($"[OnFootState] Interaction target → {target}");
         }
 
-
         /// <summary>
         /// Interact (E or gamepad A). PlayerInputReader merges keyboard and gamepad
         /// into one action, so this state doesn't care which device was used.
         /// </summary>
-        // 5. REPLACE the whole HandleInteraction method:
         private void HandleInteraction()
         {
             if (!PlayerInputReader.InteractPressedThisFrame) return;
@@ -347,6 +379,11 @@ namespace RelaxingDrive.Player
                     stateManager.SwitchToBallooning(nearbyBalloon.Balloon);
                     break;
 
+                case PromptTarget.Talk: // NEW (dialogue)
+                    Debug.Log($"[OnFootState] Interact pressed near NPC '{nearbyNpc.name}' - talking");
+                    StartTalking(nearbyNpc);
+                    break;
+
                 case PromptTarget.Car:
                     Debug.Log("[OnFootState] Interact pressed near car - entering car");
                     HidePrompt();
@@ -354,6 +391,121 @@ namespace RelaxingDrive.Player
                     break;
             }
         }
+
+        #region Dialogue (NEW)
+
+        /// <summary>NEW (dialogue): begin a conversation, pause walking, face each other.</summary>
+        private void StartTalking(TalkableNPC npc)
+        {
+            DialogueManager dialogue = DialogueManager.Instance;
+            if (dialogue == null)
+            {
+                Debug.LogWarning("[OnFootState] Can't talk - no DialogueManager in the scene. " +
+                                 "Add one (e.g. on your managers GameObject).");
+                return;
+            }
+
+            // StartDialogue refuses empty data or a conversation already playing.
+            if (!dialogue.StartDialogue(npc.Conversation)) return;
+
+            isTalking = true;
+            HidePrompt();
+            SetWalkingPaused(true);
+
+            // Face each other (Y rotation only, so nobody leans).
+            Transform player = stateManager.PlayerCharacter.transform;
+            Vector3 toNpc = npc.transform.position - player.position;
+            toNpc.y = 0f;
+            if (toNpc.sqrMagnitude > 0.0001f)
+            {
+                player.rotation = Quaternion.LookRotation(toNpc);
+            }
+            npc.FaceTowards(player.position);
+        }
+
+        /// <summary>NEW (dialogue): each frame while talking - E / A moves to the next line.</summary>
+        private void UpdateTalking()
+        {
+            DialogueManager dialogue = DialogueManager.Instance;
+
+            // Conversation ended by something else (or the manager was removed).
+            if (dialogue == null || !dialogue.IsDialogueActive)
+            {
+                StopTalking();
+                return;
+            }
+
+            if (!PlayerInputReader.InteractPressedThisFrame) return;
+
+            dialogue.AdvanceDialogue();
+
+            // That press may have been on the last line.
+            if (!dialogue.IsDialogueActive)
+            {
+                StopTalking();
+            }
+        }
+
+        /// <summary>NEW (dialogue): back to normal walking.</summary>
+        private void StopTalking()
+        {
+            isTalking = false;
+            SetWalkingPaused(false);
+
+            // Forget the old target so the "Talk" prompt shows again next frame
+            // (same reason Enter() resets it). The press that ended the conversation
+            // was already used up this frame, so it can't restart it.
+            currentTarget = PromptTarget.None;
+        }
+
+        /// <summary>
+        /// NEW (dialogue): pause or resume Starter Assets walking.
+        /// The legacy path needs nothing - Update() simply skips HandleMovement while talking.
+        /// </summary>
+        private void SetWalkingPaused(bool paused)
+        {
+            if (!usesExternalController) return;
+
+            GameObject character = stateManager.PlayerCharacter;
+            if (walkController == null) walkController = character.GetComponent<ThirdPersonController>();
+            if (starterInputs == null) starterInputs = character.GetComponent<StarterAssetsInputs>();
+            if (animator == null) animator = character.GetComponent<Animator>();
+
+            if (paused)
+            {
+                // ThirdPersonController OFF = no movement, no jumping, camera holds still.
+                // CharacterController stays ON so the player keeps their collision.
+                if (walkController != null) walkController.enabled = false;
+
+                // Stop the walk animation mid-stride (same as FloatingState / BallooningState).
+                SetAnimatorFloat("Speed", 0f);
+            }
+            else
+            {
+                // On gamepad, Interact (A) is also Jump. Starter Assets remembers
+                // every A press made while talking, so clear it or the player
+                // would hop the moment the conversation ends.
+                if (starterInputs != null) starterInputs.jump = false;
+
+                if (walkController != null) walkController.enabled = true;
+            }
+        }
+
+        // Only set parameters that exist, so a different character rig logs no warnings.
+        private void SetAnimatorFloat(string parameter, float value)
+        {
+            if (animator == null) return;
+            foreach (AnimatorControllerParameter p in animator.parameters)
+            {
+                if (p.name == parameter && p.type == AnimatorControllerParameterType.Float)
+                {
+                    animator.SetFloat(parameter, value);
+                    return;
+                }
+            }
+        }
+
+        #endregion
 
         private void ShowPrompt(string actionText)
         {
@@ -369,6 +521,16 @@ namespace RelaxingDrive.Player
         public override void Exit()
         {
             Debug.Log("[OnFootState] ========== EXITING ON FOOT STATE ==========");
+
+            // NEW (dialogue): if something forces a state change mid-conversation,
+            // close the conversation and restore walking before hiding the character.
+            if (isTalking)
+            {
+                DialogueManager dialogue = DialogueManager.Instance;
+                if (dialogue != null) dialogue.EndDialogue();
+                StopTalking();
+            }
+
             HidePrompt();
             characterController.enabled = false;
             stateManager.PlayerCharacter.SetActive(false);
@@ -378,8 +540,8 @@ namespace RelaxingDrive.Player
                 stateManager.WalkingCameraObject.SetActive(false);
             }
 
-            // FloatingState turns the character and walking camera straight back on;
-            // DrivingState leaves them off.
+            // FloatingState and BallooningState turn the character and walking
+            // camera straight back on; DrivingState leaves them off.
         }
     }
 }

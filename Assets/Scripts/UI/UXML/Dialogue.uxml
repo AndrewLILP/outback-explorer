@@ -1,0 +1,15 @@
+<!-- Dialogue.uxml -->
+<!-- Location: Assets/Scripts/UI/UXML/Dialogue.uxml -->
+<!-- Element names must match DialogueUIController.cs. Styles (Dialogue.uss) are added
+     by DialogueUIController in code, so there's no file path here to break.
+     Nothing takes mouse clicks (picking-mode Ignore): dialogue advances with E / A,
+     and the box must never block other UI. -->
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="dialogue-root" class="dialogue-root" picking-mode="Ignore">
+        <ui:VisualElement name="dialogue-box" class="dialogue-box" picking-mode="Ignore">
+            <ui:Label name="dialogue-speaker" class="dialogue-speaker" text="Shopkeeper" picking-mode="Ignore" />
+            <ui:Label name="dialogue-text" class="dialogue-text" text="Sorry mate, the pies and sausage rolls are warm." picking-mode="Ignore" />
+            <ui:Label name="dialogue-continue" class="dialogue-continue" text="E  Next" picking-mode="Ignore" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

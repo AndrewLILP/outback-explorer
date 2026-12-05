@@ -5,6 +5,10 @@
 // for the sighting tiers. Version 1 saves still load: JsonUtility leaves
 // missing fields at their default (empty list), so old saves just have no
 // Local/Remote sightings yet.
+//
+// UPDATED (28 Nov 2026): save version 3 adds the time of day (day number,
+// period, seconds in). Older saves have hasTimeOfDay = false, so they simply
+// start at Day 1 Morning. Changes are marked "NEW (v3)".
 
 using System;
 using System.Collections.Generic;
@@ -70,6 +74,19 @@ namespace RelaxingDrive.Core
 
         #endregion
 
+        #region Time of Day (NEW (v3))
+
+        /// <summary>
+        /// False in v1/v2 saves (JsonUtility leaves missing fields at default),
+        /// which tells the loader there is no time to restore.
+        /// </summary>
+        public bool hasTimeOfDay;
+
+        /// <summary>Day number, period index and seconds into that period.</summary>
+        public TimeOfDayState timeOfDay;
+
+        #endregion
+
         #region Metadata
 
         /// <summary>
@@ -81,8 +98,9 @@ namespace RelaxingDrive.Core
         /// <summary>
         /// Save file version for future compatibility.
         /// v1 = original. v2 = added localSightings / remoteSightings.
+        /// v3 = added hasTimeOfDay / timeOfDay.
         /// </summary>
-        public int saveVersion = 2; // CHANGED (was 1)
+        public int saveVersion = 3; // CHANGED (was 2)
 
         #endregion
 
@@ -209,6 +227,7 @@ namespace RelaxingDrive.Core
                    $"- Animals Discovered: {discoveredAnimals.Count}\n" +
                    $"- Local Sightings: {localSightings.Count}\n" +   // NEW
                    $"- Remote Sightings: {remoteSightings.Count}\n" + // NEW
+                   $"- Time of Day: {(hasTimeOfDay ? timeOfDay.ToString() : "none")}\n" + // NEW (v3)
                    $"- Buildings Activated: {activatedBuildingIDs.Count}";
         }
 

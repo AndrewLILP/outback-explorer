@@ -9,10 +9,15 @@
 // ResumeSpawnController by itself (same GameObject first, then the scene) and
 // logs a warning. A broken Inspector link no longer fails silently.
 // Changes are marked "NEW (auto-find)".
+//
+// UPDATED (28 Nov 2026, day cycle stage 2): also snapshots the time of day
+// into ResumeSpawnHandoff before unloading, so the day carries on where it
+// was after Resume. Changes are marked "NEW (time save)".
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using RelaxingDrive.Core;      // NEW (resume choice)
 using RelaxingDrive.Player;
+using RelaxingDrive.World;     // NEW (time save)
 
 namespace RelaxingDrive.UI
 {
@@ -116,6 +121,14 @@ namespace RelaxingDrive.UI
                 resumeSpawn.Capture();
             else
                 ResumeSpawnHandoff.Clear();
+
+            // NEW (time save): the clock is destroyed with this scene too.
+            // Kept separate from the car snapshot - time is restored whichever
+            // Resume button the player picks.
+            if (TimeOfDayManager.Instance != null)
+                ResumeSpawnHandoff.CaptureTime(TimeOfDayManager.Instance.GetState());
+            else
+                Debug.LogWarning("[PauseFlowManager] No TimeOfDayManager in the scene - time of day not captured.");
 
             Log($"Entering pause - loading '{pauseSceneName}' (replaces gameplay scene)");
             SceneManager.LoadScene(pauseSceneName, LoadSceneMode.Single);
