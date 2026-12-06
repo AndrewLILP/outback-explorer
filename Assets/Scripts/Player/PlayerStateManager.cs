@@ -29,6 +29,7 @@ namespace RelaxingDrive.Player
     /// Observer: raises OnStateChanged after every state change, so other systems
     /// (e.g. AudioStateMixer) can react without this class knowing they exist.
     /// </summary>
+    [DefaultExecutionOrder(-50)]   // run before Starter Assets' ThirdPersonController - stops A also triggering a jump
     public class PlayerStateManager : MonoBehaviour, IActivePlayerProvider
     {
         private static PlayerStateManager instance;

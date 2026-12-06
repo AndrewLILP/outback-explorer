@@ -9,17 +9,22 @@
 // UPDATED (28 Nov 2026): save version 3 adds the time of day (day number,
 // period, seconds in). Older saves have hasTimeOfDay = false, so they simply
 // start at Day 1 Morning. Changes are marked "NEW (v3)".
+//
+// UPDATED (5 Dec 2026): save version 4 adds collectibles (item counts) and
+// collectible sources (which shop/pickup/car was used on which day).
+// Older saves load with both lists empty. Changes are marked "NEW (v4)".
 
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using RelaxingDrive.Data; // NEW (v4): CollectibleCountEntry, SourceUseEntry
 
 namespace RelaxingDrive.Core
 {
     /// <summary>
     /// Serializable data structure for saving and loading game state.
     /// Contains all data that needs to persist between game sessions.
-    /// 
+    ///
     /// NOTE: Unity's JsonUtility doesn't support Dictionary serialization,
     /// so we use parallel lists (zoneIDs and visitCounts) instead.
     /// </summary>
@@ -87,6 +92,22 @@ namespace RelaxingDrive.Core
 
         #endregion
 
+        #region Collectibles (NEW (v4))
+
+        /// <summary>
+        /// How many of each collectible the player has.
+        /// Each row looks like {"id":"food_sausage_roll","count":3} in the JSON.
+        /// </summary>
+        public List<CollectibleCountEntry> collectibles = new List<CollectibleCountEntry>();
+
+        /// <summary>
+        /// Which source (shop, pickup spot, parked car) was last used, and on which day.
+        /// This is what stops a shop giving twice in one day after a quit and reload.
+        /// </summary>
+        public List<SourceUseEntry> collectibleSources = new List<SourceUseEntry>();
+
+        #endregion
+
         #region Metadata
 
         /// <summary>
@@ -99,8 +120,9 @@ namespace RelaxingDrive.Core
         /// Save file version for future compatibility.
         /// v1 = original. v2 = added localSightings / remoteSightings.
         /// v3 = added hasTimeOfDay / timeOfDay.
+        /// v4 = added collectibles / collectibleSources.
         /// </summary>
-        public int saveVersion = 3; // CHANGED (was 2)
+        public int saveVersion = 4; // CHANGED (was 3)
 
         #endregion
 
@@ -225,9 +247,10 @@ namespace RelaxingDrive.Core
                    $"- Saved: {saveTimestamp}\n" +
                    $"- Zones Visited: {zoneIDs.Count}\n" +
                    $"- Animals Discovered: {discoveredAnimals.Count}\n" +
-                   $"- Local Sightings: {localSightings.Count}\n" +   // NEW
-                   $"- Remote Sightings: {remoteSightings.Count}\n" + // NEW
-                   $"- Time of Day: {(hasTimeOfDay ? timeOfDay.ToString() : "none")}\n" + // NEW (v3)
+                   $"- Local Sightings: {localSightings.Count}\n" +
+                   $"- Remote Sightings: {remoteSightings.Count}\n" +
+                   $"- Time of Day: {(hasTimeOfDay ? timeOfDay.ToString() : "none")}\n" +
+                   $"- Collectibles: {collectibles.Count} items, {collectibleSources.Count} used sources\n" + // NEW (v4)
                    $"- Buildings Activated: {activatedBuildingIDs.Count}";
         }
 

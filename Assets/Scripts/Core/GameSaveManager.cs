@@ -17,6 +17,9 @@
 //   - Load: straight into TimeOfDayManager if it exists; otherwise parked in
 //     ResumeSpawnHandoff, and the clock picks it up in its Awake.
 //   - New Game: ResumeSpawnHandoff.ClearAll() so no old time leaks in.
+//
+// UPDATED (5 Dec 2026): saves/loads/resets/destroys CollectibleManager
+// (save version 4). Changes are marked "NEW (collectibles)".
 
 using System.Collections.Generic;
 using System.IO;
@@ -227,6 +230,7 @@ namespace RelaxingDrive.Core
                     Debug.Log($"- Animals Discovered: {saveData.discoveredAnimals.Count}");
                     Debug.Log($"- Local/Remote Sightings: {saveData.localSightings.Count}/{saveData.remoteSightings.Count}"); // NEW (sightings)
                     Debug.Log($"- Time of Day: {(saveData.hasTimeOfDay ? saveData.timeOfDay.ToString() : "none")}"); // NEW (time save)
+                    Debug.Log($"- Collectibles: {saveData.collectibles.Count} items / {saveData.collectibleSources.Count} used sources"); // NEW (collectibles)
                     Debug.Log($"- Buildings Activated: {saveData.activatedBuildingIDs.Count}");
                     Debug.Log("[GameSaveManager] ✅ Save successful!");
                 }
@@ -272,6 +276,7 @@ namespace RelaxingDrive.Core
                     Debug.Log($"- Zones Visited: {saveData.zoneIDs.Count}");
                     Debug.Log($"- Animals Discovered: {saveData.discoveredAnimals.Count}");
                     Debug.Log($"- Local/Remote Sightings: {saveData.localSightings.Count}/{saveData.remoteSightings.Count}"); // NEW (sightings)
+                    Debug.Log($"- Collectibles: {saveData.collectibles.Count} items / {saveData.collectibleSources.Count} used sources"); // NEW (collectibles)
                     Debug.Log($"- Buildings Activated: {saveData.activatedBuildingIDs.Count}");
                     Debug.Log("[GameSaveManager] Auto-loaded save file on start");
                 }
@@ -344,6 +349,15 @@ namespace RelaxingDrive.Core
             }
             Debug.Log($"[GameSaveManager] Time of day: {(saveData.hasTimeOfDay ? saveData.timeOfDay.ToString() : "none to save")}");
 
+            // NEW (collectibles): item counts + which sources were used on which day.
+            // CollectibleManager is DontDestroyOnLoad, so this also works from the pause menu.
+            if (CollectibleManager.Instance != null)
+            {
+                saveData.collectibles = CollectibleManager.Instance.GetCountEntries();
+                saveData.collectibleSources = CollectibleManager.Instance.GetSourceUseEntries();
+                Debug.Log($"[GameSaveManager] Saved {saveData.collectibles.Count} collectibles / {saveData.collectibleSources.Count} used sources");
+            }
+
             // Collect activated building IDs
             saveData.activatedBuildingIDs = activatedBuildingsRuntime.ToList();
             Debug.Log($"[GameSaveManager] Collected {saveData.activatedBuildingIDs.Count} activated buildings");
@@ -387,6 +401,13 @@ namespace RelaxingDrive.Core
                     ResumeSpawnHandoff.CaptureTime(saveData.timeOfDay); // the clock takes it in its Awake
 
                 Debug.Log($"[GameSaveManager] Loaded time of day: {saveData.timeOfDay}");
+            }
+
+            // NEW (collectibles): v1-v3 saves have no lists - the manager treats null/empty as "nothing yet".
+            if (CollectibleManager.Instance != null)
+            {
+                CollectibleManager.Instance.LoadCollectionData(saveData.collectibles, saveData.collectibleSources);
+                Debug.Log($"[GameSaveManager] Loaded {saveData.collectibles?.Count ?? 0} collectibles / {saveData.collectibleSources?.Count ?? 0} used sources");
             }
 
             // Restore activated buildings
@@ -541,6 +562,13 @@ namespace RelaxingDrive.Core
                 Debug.Log("[GameSaveManager] - Destroyed SightingManager");
             }
 
+            // NEW (collectibles): Destroy CollectibleManager
+            if (CollectibleManager.Instance != null)
+            {
+                Destroy(CollectibleManager.Instance.gameObject);
+                Debug.Log("[GameSaveManager] - Destroyed CollectibleManager");
+            }
+
             // Destroy GameSaveManager (this instance)
             Debug.Log("[GameSaveManager] - Destroying GameSaveManager");
             Destroy(gameObject);
@@ -578,6 +606,13 @@ namespace RelaxingDrive.Core
             {
                 SightingManager.Instance.ResetAllSightings();
                 Debug.Log("[GameSaveManager] - SightingManager reset");
+            }
+
+            // NEW (collectibles): Reset CollectibleManager
+            if (CollectibleManager.Instance != null)
+            {
+                CollectibleManager.Instance.ResetAll();
+                Debug.Log("[GameSaveManager] - CollectibleManager reset");
             }
 
             Debug.Log("[GameSaveManager] - All managers reset complete");

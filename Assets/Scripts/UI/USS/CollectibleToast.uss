@@ -1,0 +1,81 @@
+/* CollectibleToast.uss
+   Location: Assets/Scripts/UI/USS/CollectibleToast.uss
+   Same "field journal" palette as HUD.uss / DayCycle.uss:
+   dark brown card, brass border, cream text. 13px+ for the Deck at 1280x800.
+
+   Position: top-right, just under the "Day 1 · Morning" label
+   (that label sits at top 30px / right 30px, about 30px tall). */
+
+.toast-layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.toast {
+    position: absolute;
+    top: 72px;
+    right: 30px;
+    flex-direction: row;
+    align-items: center;
+    min-width: 200px;
+    max-width: 320px;
+    background-color: rgba(44, 38, 28, 0.9);
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgba(196, 164, 105, 0.55);   /* brass */
+    padding: 8px 14px;
+
+    /* Hidden by default; slides in a little from the right as it fades in. */
+    opacity: 0;
+    translate: 12px 0;
+    transition-property: opacity, translate;
+    transition-duration: 0.35s, 0.35s;         /* keep in sync with CollectibleToastUI.FadeSeconds */
+}
+
+.toast.toast--visible {
+    opacity: 1;
+    translate: 0 0;
+}
+
+/* "Already picked one up today" - softer border so it reads as info, not a reward. */
+.toast.toast--refused {
+    border-color: rgba(196, 180, 150, 0.3);
+}
+
+.toast__icon {
+    width: 32px;
+    height: 32px;
+    margin-right: 10px;
+    border-radius: 4px;
+    -unity-background-scale-mode: scale-to-fit;
+    flex-shrink: 0;
+}
+
+.toast__text {
+    flex-direction: column;
+    flex-shrink: 1;
+}
+
+.toast__title {
+    font-size: 15px;
+    -unity-font-style: bold;
+    color: rgb(238, 230, 214);                 /* cream */
+    margin: 0;
+    padding: 0;
+    white-space: normal;
+}
+
+.toast__detail {
+    font-size: 13px;
+    color: rgb(196, 164, 105);                 /* brass */
+    margin: 2px 0 0 0;
+    padding: 0;
+    white-space: normal;
+}
+
+.toast.toast--refused .toast__detail {
+    color: rgba(196, 180, 150, 0.85);          /* muted tan */
+}

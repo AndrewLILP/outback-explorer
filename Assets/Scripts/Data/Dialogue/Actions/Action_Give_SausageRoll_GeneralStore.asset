@@ -1,0 +1,18 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ed1205d8d96e294aa711b2a51eaad4a, type: 3}
+  m_Name: Action_Give_SausageRoll_GeneralStore
+  m_EditorClassIdentifier: Assembly-CSharp::RelaxingDrive.Data.GiveCollectibleAction
+  item: {fileID: 11400000, guid: 68b28744a08804e488c731a2d0d5c970, type: 2}
+  amount: 1
+  sourceId: store_general_sausage_roll
+  refresh: 0

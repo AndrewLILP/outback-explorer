@@ -16,7 +16,7 @@ MonoBehaviour:
   - text: G'day mate, do you have any lamingtons
     speaker: {fileID: 11400000, guid: f666d5e565f77544a9c164874e26a4f6, type: 2}
     action: {fileID: 0}
-  - text: Sorry mate, the pies and sausage rolls are warm.
+  - text: Sorry mate, the pies and sausage rolls are warm if you want one.
     speaker: {fileID: 11400000, guid: 4381fd9f0524cae4d92d803f10942d1c, type: 2}
     action: {fileID: 0}
   - text: ok, I will grab a sausage roll
@@ -27,4 +27,4 @@ MonoBehaviour:
     action: {fileID: 11400000, guid: ce8598dfd651b954d9030d9e4493c00c, type: 2}
   - text: thanks mate, catch you later.
     speaker: {fileID: 11400000, guid: 4381fd9f0524cae4d92d803f10942d1c, type: 2}
-    action: {fileID: 11400000, guid: ce8598dfd651b954d9030d9e4493c00c, type: 2}
+    action: {fileID: 11400000, guid: fa78c8ce4ec6ea2458ffd020e0c4f8d4, type: 2}
