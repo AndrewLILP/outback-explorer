@@ -15,6 +15,11 @@
 //     secondsBack old. The very latest samples are often the river bank you
 //     were already sliding down, so we deliberately skip them.
 //
+// UPDATED (20 Dec 2026 - car swap): change marked "NEW (swap)".
+//   - When the player's car changes, the old car's breadcrumbs are forgotten.
+//     Otherwise driving the Pickup into a river could send it back to wherever
+//     the muscle car was last driven - possibly the other side of the map.
+//
 // Single responsibility: this class only RECORDS and ANSWERS. It never moves
 // the car - WaterRespawner does that.
 //
@@ -70,6 +75,7 @@ namespace RelaxingDrive.Player
         private readonly RaycastHit[] hits = new RaycastHit[8]; // reused every check - no garbage
         private float timer;
         private bool paused;
+        private RCC_CarControllerV4 lastCar; // NEW (swap): whose breadcrumbs these are
 
         /// <summary>How many safe spots are currently remembered.</summary>
         public int Count => samples.Count;
@@ -104,6 +110,15 @@ namespace RelaxingDrive.Player
 
             RCC_CarControllerV4 car = GetCar();
             if (car == null) return;
+
+            // NEW (swap): a different car - its trail starts fresh.
+            if (car != lastCar)
+            {
+                if (lastCar != null && showDebugLogs)
+                    Debug.Log($"[SafeSpotTracker] Car changed ({lastCar.name} → {car.name}) - forgetting {samples.Count} spots");
+                samples.Clear();
+                lastCar = car;
+            }
 
             Transform carTransform = car.transform;
 

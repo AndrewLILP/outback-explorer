@@ -8,6 +8,12 @@
 // Observer pattern: this class doesn't know the UI exists - FuelWarningUI
 // (and later maybe Murray, audio, Steam stats) just subscribe to the event.
 //
+// UPDATED (20 Dec 2026 - car swap): changes marked "NEW (swap)".
+// - The tank used to be found ONCE and kept forever, so after swapping to the
+//   Pickup the warnings still watched the muscle car's tank. Now, whenever
+//   PlayerStateManager's VehicleController changes, the tank is found again
+//   and the warning levels re-armed for that car (each car has its own tank).
+//
 // Put it on the same GameObject as PlayerStateManager.
 
 using System;
@@ -31,6 +37,7 @@ namespace RelaxingDrive.Player
         public float FuelPercent => fuelTank != null ? fuelTank.FuelPercent : 100f;
 
         private IFuelTank fuelTank;
+        private IVehicleController resolvedFrom; // NEW (swap): which car the tank belongs to
         private int nextThresholdIndex;   // index of the next warning still to fire
         private bool loggedNoFuelSystem;
 
@@ -52,15 +59,24 @@ namespace RelaxingDrive.Player
         /// <summary>
         /// The RCC car is spawned in Start(), after this Awake() - so we look for
         /// the tank lazily each frame until PlayerStateManager has resolved the car.
+        /// NEW (swap): ...and look again whenever the player changes car.
         /// </summary>
         private bool TryResolveTank()
         {
+            PlayerStateManager psm = PlayerStateManager.Instance;
+            if (psm == null || psm.VehicleController == null)
+                return false;
+
+            // NEW (swap): a different car than last time - forget the old tank.
+            if (psm.VehicleController != resolvedFrom)
+            {
+                fuelTank = null;
+                loggedNoFuelSystem = false;
+                resolvedFrom = psm.VehicleController;
+            }
+
             if (fuelTank == null)
             {
-                PlayerStateManager psm = PlayerStateManager.Instance;
-                if (psm == null || psm.VehicleController == null)
-                    return false;
-
                 // The adapter component implements BOTH interfaces, so this cast
                 // works without knowing it's RCC underneath.
                 fuelTank = psm.VehicleController as IFuelTank;
@@ -72,7 +88,8 @@ namespace RelaxingDrive.Player
                     return false;
                 }
 
-                // Start armed at the right place, in case the tank isn't full at spawn.
+                // Start armed at the right place, in case the tank isn't full
+                // (at spawn, or a part-used car you've just swapped into).
                 nextThresholdIndex = 0;
                 while (nextThresholdIndex < warningThresholds.Length &&
                        fuelTank.FuelPercent <= warningThresholds[nextThresholdIndex])

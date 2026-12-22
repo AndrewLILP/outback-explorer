@@ -9,14 +9,34 @@
 // UPDATED (Nov 2026, fuel): changes marked "NEW (fuel)".
 //   - CarEntryLocked + SetCarEntryLocked(bool): FuelPump locks the car while
 //     refuelling; OnFootState hides "Enter Car" and blocks entry until unlocked.
+//
+// UPDATED (Nov 2026, balloon): changes marked "NEW (balloon)".
+//   - BallooningState added (riding the hot air balloon)
+//   - IsBallooning, SwitchToBallooning(balloon)
+//   - ActivePlayerTransform returns the character while ballooning, so
+//     sightings work from the air.
+//
+// UPDATED (6 Dec 2026, jump fix): [DefaultExecutionOrder(-50)] so this runs
+//   BEFORE Starter Assets' ThirdPersonController each frame (see OnFootState).
+//
+// UPDATED (20 Dec 2026, car swap): changes marked "NEW (swap)".
+//   - The player's car can now CHANGE during play: walk up to any car with a
+//     DrivableVehicle and press E / A.
+//   - SetActiveVehicle(car) is the ONE place the car reference changes. It moves
+//     the Player tag, re-finds the adapter, makes sure the car has a
+//     DrivableVehicle (so you can walk back to it), and fires OnVehicleChanged.
+//   - SwitchToDriving(DrivableVehicle) swaps cars if needed, then tells RCC the
+//     new car is the player's car (RCC_SceneManager + camera target).
+//   - Systems that read CarGameObject / VehicleController live (HUD, speed limit,
+//     FuelPump, water respawn) follow the swap with no changes.
 using UnityEngine;
 using RelaxingDrive.Core;
-using RelaxingDrive.World; // NEW (river): RiverCraftMover
+using RelaxingDrive.World; // NEW (river / balloon / swap): RiverCraftMover, BalloonMover, DrivableVehicle
 
 namespace RelaxingDrive.Player
 {
     /// <summary>
-    /// Manages player state transitions between Driving, OnFoot and Floating.
+    /// Manages player state transitions between Driving, OnFoot, Floating and Ballooning.
     /// Implements State Pattern - delegates behavior to current state.
     /// Singleton for easy access from other systems.
     ///
@@ -26,10 +46,11 @@ namespace RelaxingDrive.Player
     /// by RCC_Spawner in Start() - resolved via RCC_SceneManager.OnVehicleChanged,
     /// since Awake() runs too early to see it).
     ///
-    /// Observer: raises OnStateChanged after every state change, so other systems
-    /// (e.g. AudioStateMixer) can react without this class knowing they exist.
+    /// Observer: raises OnStateChanged after every state change, and
+    /// OnVehicleChanged when the player's car changes, so other systems
+    /// can react without this class knowing they exist.
     /// </summary>
-    [DefaultExecutionOrder(-50)]   // run before Starter Assets' ThirdPersonController - stops A also triggering a jump
+    [DefaultExecutionOrder(-50)]
     public class PlayerStateManager : MonoBehaviour, IActivePlayerProvider
     {
         private static PlayerStateManager instance;
@@ -37,9 +58,16 @@ namespace RelaxingDrive.Player
 
         /// <summary>
         /// Fired AFTER the new state's Enter() has run, so listeners can safely
-        /// check IsDriving / IsOnFoot / IsFloating. Passes the new state.
+        /// check IsDriving / IsOnFoot / IsFloating / IsBallooning. Passes the new state.
         /// </summary>
         public event System.Action<PlayerState> OnStateChanged;
+
+        /// <summary>
+        /// NEW (swap): fired when the player's car changes (including the very first
+        /// car at scene start). Passes the new car. Fired BEFORE the player is put in
+        /// it, so listeners should only reset cached car data here.
+        /// </summary>
+        public event System.Action<GameObject> OnVehicleChanged;
 
         [Header("References")]
         [Tooltip("Leave empty for RCC scenes - resolved automatically once RCC_Spawner spawns the car. Assign directly for PolyStang scenes.")]
@@ -60,11 +88,14 @@ namespace RelaxingDrive.Player
         [SerializeField] private bool showDebugInfo = false;
         [SerializeField] private bool logStateChanges = true;
 
+        // NEW (swap): tag used for "the car the player is driving".
+        private const string PlayerTag = "Player";
+        private const string ParkedTag = "Untagged";
+
         private PlayerState currentState;
         private DrivingState drivingState;
         private OnFootState onFootState;
-        private FloatingState floatingState; // NEW (river)
-
+        private FloatingState floatingState;     // NEW (river)
         private BallooningState ballooningState; // NEW (balloon)
 
         private IVehicleController vehicleController;
@@ -81,21 +112,22 @@ namespace RelaxingDrive.Player
 
         public bool IsDriving => currentState is DrivingState;
         public bool IsOnFoot => currentState is OnFootState;
-        public bool IsFloating => currentState is FloatingState; // NEW (river)
+        public bool IsFloating => currentState is FloatingState;       // NEW (river)
+        public bool IsBallooning => currentState is BallooningState;   // NEW (balloon)
 
-        public bool IsBallooning => currentState is BallooningState; // NEW (balloon)
-
-        // NEW (fuel): while true, the player can't get into the car.
+        // NEW (fuel): while true, the player can't get into ANY car.
         // Set by FuelPump while refuelling; could be reused later (e.g. a cutscene).
         public bool CarEntryLocked { get; private set; }
 
         // IActivePlayerProvider: the transform the player is currently controlling.
         // VisitZone (and later systems) ask this instead of checking states themselves.
         // Returns null before the RCC car has spawned, which VisitZone safely ignores.
-        // NEW (river): while floating, the character rides the board, so it's the answer.
+        // NEW (river / balloon): while floating or ballooning, the character rides
+        // the craft, so it's the answer.
+        // NEW (swap): reads carGameObject live, so it follows a car swap automatically.
         public Transform ActivePlayerTransform =>
             IsDriving ? (carGameObject != null ? carGameObject.transform : null) :
-            (IsOnFoot || IsFloating || IsBallooning) ? (playerCharacter != null ? playerCharacter.transform : null) : // NEW (balloon)
+            (IsOnFoot || IsFloating || IsBallooning) ? (playerCharacter != null ? playerCharacter.transform : null) :
             null;
 
         private void Awake()
@@ -129,13 +161,13 @@ namespace RelaxingDrive.Player
 
             drivingState = new DrivingState(this);
             onFootState = new OnFootState(this);
-            floatingState = new FloatingState(this); // NEW (river)
+            floatingState = new FloatingState(this);     // NEW (river)
             ballooningState = new BallooningState(this); // NEW (balloon)
 
             if (carGameObject != null)
             {
                 // PolyStang path: car already exists in the scene right now.
-                ResolveVehicleController(carGameObject);
+                SetActiveVehicle(carGameObject); // NEW (swap): was ResolveVehicleController
                 BeginDriving();
             }
             else
@@ -154,16 +186,47 @@ namespace RelaxingDrive.Player
             if (RCC_SceneManager.Instance == null || RCC_SceneManager.Instance.activePlayerVehicle == null)
                 return;
 
-            carGameObject = RCC_SceneManager.Instance.activePlayerVehicle.gameObject;
-            ResolveVehicleController(carGameObject);
-
-            // Only needed for the initial spawn - not expecting in-scene car swaps here.
+            // Only needed for the initial spawn. Later swaps are started by US
+            // (SwitchToDriving), so we don't want RCC's event driving them too.
             RCC_SceneManager.OnVehicleChanged -= HandleRCCVehicleChanged;
 
+            SetActiveVehicle(RCC_SceneManager.Instance.activePlayerVehicle.gameObject); // NEW (swap)
             BeginDriving();
 
             if (logStateChanges)
                 Debug.Log($"[PlayerStateManager] RCC vehicle resolved: {carGameObject.name}");
+        }
+
+        /// <summary>
+        /// NEW (swap): the ONE place the player's car changes.
+        /// Does NOT change state - callers decide when the player gets in.
+        /// </summary>
+        private void SetActiveVehicle(GameObject car)
+        {
+            if (car == null) return;
+
+            GameObject previous = carGameObject;
+
+            // Only the car being driven carries the Player tag (SceneLoader and
+            // older triggers check it). The car left behind is just a parked car.
+            if (previous != null && previous != car && previous.CompareTag(PlayerTag))
+                previous.tag = ParkedTag;
+            car.tag = PlayerTag;
+
+            // Set the reference BEFORE adding DrivableVehicle: its Start() checks
+            // "am I the active car?" and must answer yes, or it would park itself.
+            carGameObject = car;
+            ResolveVehicleController(car);
+
+            // Every car you've driven can be walked back to - including the
+            // spawned muscle car, whose prefab doesn't have one.
+            if (car.GetComponent<DrivableVehicle>() == null)
+                car.AddComponent<DrivableVehicle>();
+
+            if (logStateChanges)
+                Debug.Log($"[PlayerStateManager] Active vehicle: {(previous != null ? previous.name : "none")} → {car.name}");
+
+            OnVehicleChanged?.Invoke(car);
         }
 
         private void ResolveVehicleController(GameObject car)
@@ -173,6 +236,33 @@ namespace RelaxingDrive.Player
             {
                 Debug.LogError($"[PlayerStateManager] No IVehicleController adapter found on '{car.name}'! " +
                     "Add PolyStangVehicleAdapter or RCCVehicleAdapter to the car.");
+            }
+        }
+
+        /// <summary>
+        /// NEW (swap): tell RCC which car the player is in, so its camera follows it
+        /// and SpeedLimitRespawner / WaterRespawner / ResumeSpawnController (which ask
+        /// RCC_SceneManager.activePlayerVehicle) move the right car.
+        /// Must run AFTER DrivingState.Enter() has switched the RCC camera on -
+        /// SetTarget starts a coroutine, and coroutines can't start on an inactive object.
+        /// </summary>
+        private void RegisterWithRCC(GameObject car)
+        {
+            RCC_CarControllerV4 rcc = car != null ? car.GetComponent<RCC_CarControllerV4>() : null;
+            if (rcc == null) return; // PolyStang car - nothing to tell RCC
+
+            RCC_SceneManager scene = RCC_SceneManager.Instance;
+            if (scene == null) return;
+
+            if (scene.activePlayerVehicle != rcc)
+                RCC.RegisterPlayerVehicle(rcc);
+
+            // Belt and braces: make sure the camera is on the new car.
+            RCC_Camera rccCamera = scene.activePlayerCamera;
+            if (rccCamera != null && rccCamera.gameObject.activeInHierarchy &&
+                rccCamera.cameraTarget.playerVehicle != rcc)
+            {
+                rccCamera.SetTarget(rcc);
             }
         }
 
@@ -206,7 +296,28 @@ namespace RelaxingDrive.Player
             OnStateChanged?.Invoke(currentState);
         }
 
+        /// <summary>Get back into the current car.</summary>
         public void SwitchToDriving() => ChangeState(drivingState);
+
+        /// <summary>
+        /// NEW (swap): get into a specific car. If it isn't the current car, it
+        /// becomes the current car first. The old car stays where it's parked
+        /// (OnFootState already froze it and switched its engine off).
+        /// </summary>
+        public void SwitchToDriving(DrivableVehicle vehicle)
+        {
+            if (vehicle == null)
+            {
+                SwitchToDriving();
+                return;
+            }
+
+            if (vehicle.gameObject != carGameObject)
+                SetActiveVehicle(vehicle.gameObject);
+
+            ChangeState(drivingState);   // unfreezes, control + engine on, RCC camera on
+            RegisterWithRCC(carGameObject); // then point RCC (and its camera) at this car
+        }
 
         public void SwitchToOnFoot()
         {
@@ -222,7 +333,7 @@ namespace RelaxingDrive.Player
 
         /// <summary>
         /// NEW (river): go on foot at a given spot instead of beside the car
-        /// (e.g. stepping off a river craft at the landing).
+        /// (e.g. stepping off a river craft at the landing, or out of the balloon).
         /// </summary>
         public void SwitchToOnFootAt(Vector3 position, Quaternion rotation)
         {
@@ -245,6 +356,9 @@ namespace RelaxingDrive.Player
             ChangeState(floatingState);
         }
 
+        /// <summary>
+        /// NEW (balloon): climb into a hot air balloon. Only allowed on foot.
+        /// </summary>
         public void SwitchToBallooning(BalloonMover balloon)
         {
             if (!IsOnFoot || balloon == null || playerCharacter == null)
@@ -257,7 +371,7 @@ namespace RelaxingDrive.Player
         }
 
         /// <summary>
-        /// NEW (fuel): lock or unlock getting into the car.
+        /// NEW (fuel): lock or unlock getting into a car.
         /// OnFootState reads CarEntryLocked every frame, so the "Enter Car"
         /// prompt appears by itself as soon as this is unlocked.
         /// </summary>
@@ -279,7 +393,7 @@ namespace RelaxingDrive.Player
         {
             if (!showDebugInfo) return;
             GUI.Label(new Rect(10, 10, 300, 20), $"State: {currentState?.GetType().Name ?? "None"}");
-            GUI.Label(new Rect(10, 30, 300, 20), $"Press E to {(IsDriving ? "Exit Car" : "Enter Car")}");
+            GUI.Label(new Rect(10, 30, 300, 20), $"Car: {(carGameObject != null ? carGameObject.name : "none")}");
         }
     }
 }

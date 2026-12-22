@@ -10,7 +10,7 @@
 //     range, so being that close is a clear signal of intent).
 //
 // UPDATED (Nov 2026, fuel): change marked "NEW (fuel)".
-//   - The car only counts as a target while PlayerStateManager.CarEntryLocked
+//   - A car only counts as a target while PlayerStateManager.CarEntryLocked
 //     is false (FuelPump locks it while refuelling). When the lock lifts, the
 //     target changes to Car and the normal "Enter Car" prompt shows by itself.
 //
@@ -56,6 +56,25 @@
 // UPDATED (6 Dec 2026, spin fix): ResetStarterInputs() on Enter and Exit zeroes
 //   move / look / sprint / jump, so stale input from before the car can't make
 //   the camera or player spin after getting out.
+//
+// UPDATED (6 Dec 2026, hop fix): changes marked "NEW (hop fix)".
+//   - A small hop remained when getting out of the car. Two causes covered:
+//     1. The exit spot used the car's pivot height, so the player appeared a
+//        little above/inside the ground and dropped/popped. SnapToGround() now
+//        puts their feet on the ground.
+//     2. The A press used to get out could still reach Starter Assets a frame
+//        later. Jumps are now ignored for 0.3 s after arriving on foot.
+//
+// UPDATED (20 Dec 2026, car swap): changes marked "NEW (swap)".
+//   - Any car with a DrivableVehicle can be the Car target, not just the car
+//     you got out of. The nearest one in reach wins (DrivableVehicle.FindInRange).
+//   - The prompt uses the car's own text: "Drive Pickup", or "Enter Car" for a
+//     car with no Display Name (e.g. the muscle car).
+//   - Walking from one car straight to another refreshes the prompt (same idea
+//     as pickups).
+//   - Getting in calls PlayerStateManager.SwitchToDriving(vehicle), which swaps
+//     the active car if needed. The reach (was carInteractionRange = 5) now
+//     lives on each DrivableVehicle.
 using UnityEngine;
 using RelaxingDrive.Core;  // NEW (dialogue): DialogueManager
 using RelaxingDrive.World;
@@ -66,8 +85,8 @@ namespace RelaxingDrive.Player
     /// <summary>
     /// State when player is walking around (not in car).
     /// Handles character controller movement and interaction detection.
-    /// Shows an input-aware "[E] / (A) Enter Car", "Hop on board", "Climb in", "Talk"
-    /// or "Pick up ..." prompt.
+    /// Shows an input-aware "[E] / (A) Enter Car", "Drive Pickup", "Hop on board",
+    /// "Climb in", "Talk" or "Pick up ..." prompt.
     ///
     /// Supports two walking-controller paths:
     /// - Starter Assets ThirdPersonController (RCC/Steam scene) - that component
@@ -98,10 +117,10 @@ namespace RelaxingDrive.Player
         private float gravity = -9.81f;
         private Vector3 velocity;
 
-        // Car interaction
-        private float carInteractionRange = 5f; // was 3f - retuned for largest RCC vehicle (Truck/Pickup)
-                                                  // footprint; slightly generous for smaller cars (Coupe, F1)
-                                                  // but avoids the prompt feeling unresponsive near big vehicles
+        // NEW (swap): car in reach (any DrivableVehicle), and the one the prompt currently names.
+        // Reach is set per car on DrivableVehicle (default 5 m, same as the old carInteractionRange).
+        private DrivableVehicle nearbyVehicle;
+        private DrivableVehicle promptedVehicle;
 
         // NEW (river / balloon): current interaction target and the ride in reach (if any)
         private PromptTarget currentTarget = PromptTarget.None;
@@ -120,6 +139,13 @@ namespace RelaxingDrive.Player
         private ThirdPersonController walkController;
         private StarterAssetsInputs starterInputs;
         private Animator animator;
+
+        // NEW (hop fix): jumps are ignored until this time after arriving on foot
+        private const float JumpGuardSeconds = 0.3f;
+        private float jumpGuardUntil;
+
+        // NEW (hop fix): reused buffer for the ground check beside the car (no garbage)
+        private readonly RaycastHit[] groundHits = new RaycastHit[8];
 
         // NEW (river): one-off arrival point instead of "next to the car"
         private bool hasArrivalPoint;
@@ -153,6 +179,8 @@ namespace RelaxingDrive.Player
             isTalking = false;    // NEW (dialogue)
             nearbyPickup = null;  // NEW (pickup)
             promptedPickup = null; // NEW (pickup)
+            nearbyVehicle = null;   // NEW (swap)
+            promptedVehicle = null; // NEW (swap)
 
             // Detect which walking controller this scene's playerCharacter uses.
             // Starter Assets' ThirdPersonController owns its own CharacterController,
@@ -214,6 +242,12 @@ namespace RelaxingDrive.Player
             {
                 Vector3 exitPosition = stateManager.CarGameObject.transform.position +
                                       stateManager.CarGameObject.transform.right * stateManager.ExitCarOffset.x;
+
+                // NEW (hop fix): the car's pivot isn't at road level, so the player used
+                // to appear slightly above or inside the ground and visibly drop or pop
+                // up - which reads as a little jump. Put their feet on the ground instead.
+                exitPosition = SnapToGround(exitPosition);
+
                 stateManager.PlayerCharacter.transform.position = exitPosition;
                 Debug.Log($"[OnFootState] Player positioned at: {exitPosition}");
             }
@@ -226,6 +260,10 @@ namespace RelaxingDrive.Player
             // NEW (jump / spin fix): never arrive with old input still "held" from
             // before getting into the car (jump, stick/mouse look, movement).
             ResetStarterInputs();
+
+            // NEW (hop fix): the A press that got us out can still reach Starter
+            // Assets a frame or two later. Ignore jumps for a moment after arriving.
+            jumpGuardUntil = Time.time + JumpGuardSeconds;
 
             // KEEP CAR VISIBLE - Just freeze it in place (harmless if already frozen)
             // 1. Freeze car physics (make Rigidbody kinematic)
@@ -277,6 +315,11 @@ namespace RelaxingDrive.Player
 
         public override void Update()
         {
+            // NEW (hop fix): just arrived - cancel any jump. PlayerStateManager runs
+            // before ThirdPersonController (DefaultExecutionOrder), so this lands
+            // before Starter Assets reads it.
+            if (Time.time < jumpGuardUntil) ClearJumpRequest();
+
             // NEW (dialogue): mid-conversation, Interact only advances the dialogue.
             // No walking (legacy path), no target checks, no other interactions.
             if (isTalking)
@@ -355,7 +398,7 @@ namespace RelaxingDrive.Player
         }
 
         /// <summary>
-        /// NEW (river / balloon / dialogue / pickup): works out what Interact would do right now
+        /// NEW (river / balloon / dialogue / pickup / swap): works out what Interact would do right now
         /// (board, balloon, pickup, NPC, car or nothing) and only touches the prompt when that changes.
         /// Priority: board, balloon, pickup, NPC, car - the more specific, closer-range things win.
         /// </summary>
@@ -367,11 +410,10 @@ namespace RelaxingDrive.Player
             nearbyBalloon = BalloonLaunchPoint.FindInRange(playerPosition); // NEW (balloon)
             nearbyPickup = CollectiblePickup.FindInRange(playerPosition);   // NEW (pickup)
             nearbyNpc = TalkableNPC.FindInRange(playerPosition);            // NEW (dialogue)
+            nearbyVehicle = DrivableVehicle.FindInRange(playerPosition);    // NEW (swap): any car, not just the last one
 
-            float distanceToCar = Vector3.Distance(playerPosition, stateManager.CarGameObject.transform.position);
-
-            // NEW (fuel): a locked car (refuelling) is never a target - no prompt, no entry.
-            bool carAvailable = distanceToCar <= carInteractionRange && !stateManager.CarEntryLocked;
+            // NEW (fuel): while a car is refuelling, no car is a target - no prompt, no entry.
+            bool carAvailable = nearbyVehicle != null && !stateManager.CarEntryLocked;
 
             PromptTarget target =
                 nearbyLaunch != null ? PromptTarget.Board :
@@ -386,9 +428,13 @@ namespace RelaxingDrive.Player
             // must still change - so a different pickup also counts as a change.
             bool pickupChanged = target == PromptTarget.Pickup && nearbyPickup != promptedPickup;
 
-            if (target == currentTarget && !pickupChanged) return;
+            // NEW (swap): same for cars ("Enter Car" -> "Drive Pickup").
+            bool vehicleChanged = target == PromptTarget.Car && nearbyVehicle != promptedVehicle;
+
+            if (target == currentTarget && !pickupChanged && !vehicleChanged) return;
             currentTarget = target;
             promptedPickup = target == PromptTarget.Pickup ? nearbyPickup : null; // NEW (pickup)
+            promptedVehicle = target == PromptTarget.Car ? nearbyVehicle : null;  // NEW (swap)
 
             switch (target)
             {
@@ -396,11 +442,12 @@ namespace RelaxingDrive.Player
                 case PromptTarget.Balloon: ShowPrompt(nearbyBalloon.PromptText); break; // NEW (balloon)
                 case PromptTarget.Pickup:  ShowPrompt(nearbyPickup.PromptText); break;  // NEW (pickup)
                 case PromptTarget.Talk:    ShowPrompt(nearbyNpc.PromptText); break;     // NEW (dialogue)
-                case PromptTarget.Car:     ShowPrompt("Enter Car"); break;
+                case PromptTarget.Car:     ShowPrompt(nearbyVehicle.PromptText); break; // NEW (swap)
                 default:                   HidePrompt(); break;
             }
 
-            Debug.Log($"[OnFootState] Interaction target → {target}");
+            Debug.Log($"[OnFootState] Interaction target → {target}" +
+                      (target == PromptTarget.Car ? $" ({nearbyVehicle.name})" : ""));
         }
 
         /// <summary>
@@ -441,9 +488,9 @@ namespace RelaxingDrive.Player
                     break;
 
                 case PromptTarget.Car:
-                    Debug.Log("[OnFootState] Interact pressed near car - entering car");
+                    Debug.Log($"[OnFootState] Interact pressed near '{nearbyVehicle.name}' - getting in");
                     HidePrompt();
-                    stateManager.SwitchToDriving();
+                    stateManager.SwitchToDriving(nearbyVehicle); // NEW (swap): swaps car if it's a different one
                     break;
             }
         }
@@ -461,6 +508,35 @@ namespace RelaxingDrive.Player
 
             if (starterInputs == null) starterInputs = stateManager.PlayerCharacter.GetComponent<StarterAssetsInputs>();
             if (starterInputs != null) starterInputs.jump = false;
+        }
+
+        /// <summary>
+        /// NEW (hop fix): find the ground under a point beside the car and return a
+        /// position with the player's feet on it. Ray starts 2 m up and looks 5 m
+        /// down. The car's own colliders and triggers are skipped. If nothing is
+        /// found (e.g. parked at a cliff edge), the original point is kept.
+        /// </summary>
+        private Vector3 SnapToGround(Vector3 point)
+        {
+            Rigidbody carBody = stateManager.CarGameObject.GetComponent<Rigidbody>();
+            Vector3 origin = point + Vector3.up * 2f;
+
+            int count = Physics.RaycastNonAlloc(origin, Vector3.down, groundHits, 5f,
+                                                ~0, QueryTriggerInteraction.Ignore);
+
+            // RaycastNonAlloc results aren't sorted - take the closest valid hit.
+            float best = float.MaxValue;
+            Vector3 result = point;
+            for (int i = 0; i < count; i++)
+            {
+                if (carBody != null && groundHits[i].collider.attachedRigidbody == carBody) continue;
+                if (groundHits[i].distance < best)
+                {
+                    best = groundHits[i].distance;
+                    result = groundHits[i].point;
+                }
+            }
+            return result;
         }
 
         /// <summary>

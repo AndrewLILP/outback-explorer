@@ -20,6 +20,13 @@
 //   - While the pause menu is open there is no TimeOfDayManager, so
 //     GameSaveManager reads PeekTime() to save the time from here.
 //
+// UPDATED (20 Dec 2026, car swap): changes marked "NEW (swap)".
+//   - Also carries WHICH car the player was in (its scene object name, e.g.
+//     "Pickup"), plus where the starting muscle car was parked. Empty name =
+//     the player was in the starting car (old behaviour).
+//   - Capture() resets these, so ResumeSpawnController only has to call
+//     CaptureVehicle() when the player is in a different car.
+//
 // This class only HOLDS data. ResumeSpawnController (gameplay scene) captures
 // and applies it; PauseMenuSceneController sets the player's choice.
 
@@ -46,6 +53,14 @@ namespace RelaxingDrive.Core
         public static bool SpeedLimitEnabled { get; private set; }
         public static float SpeedLimitKmh { get; private set; }
 
+        // NEW (swap): the car the player was in. Empty = the starting (spawned) car.
+        public static string VehicleName { get; private set; } = "";
+
+        // NEW (swap): where the starting car was parked while the player drove another one.
+        public static bool HasStartingCarPose { get; private set; }
+        public static Vector3 StartingCarPosition { get; private set; }
+        public static Quaternion StartingCarRotation { get; private set; }
+
         public static ResumeSpawnMode Mode { get; private set; } = ResumeSpawnMode.StartPosition;
 
         /// <summary>True when the next gameplay load should move the car back.</summary>
@@ -60,6 +75,20 @@ namespace RelaxingDrive.Core
             SpeedLimitKmh = limitKmh;
             HasSnapshot = true;
             Mode = ResumeSpawnMode.CurrentPosition;
+
+            ClearVehicle(); // NEW (swap): assume the starting car unless told otherwise
+        }
+
+        /// <summary>
+        /// NEW (swap): call AFTER Capture() when the player is in a car other than
+        /// the starting one. startingCarPosition/Rotation = where the starting car is parked.
+        /// </summary>
+        public static void CaptureVehicle(string vehicleName, Vector3 startingCarPosition, Quaternion startingCarRotation)
+        {
+            VehicleName = vehicleName ?? "";
+            StartingCarPosition = startingCarPosition;
+            StartingCarRotation = startingCarRotation;
+            HasStartingCarPose = true;
         }
 
         /// <summary>Called by the pause menu when the player picks an option.</summary>
@@ -70,6 +99,14 @@ namespace RelaxingDrive.Core
         {
             HasSnapshot = false;
             Mode = ResumeSpawnMode.StartPosition;
+            ClearVehicle(); // NEW (swap)
+        }
+
+        // NEW (swap)
+        private static void ClearVehicle()
+        {
+            VehicleName = "";
+            HasStartingCarPose = false;
         }
 
         // ===== NEW (time save) =================================================

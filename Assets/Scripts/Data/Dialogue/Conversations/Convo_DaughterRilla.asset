@@ -10,21 +10,24 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 7279f15978586934a8876b4584c45546, type: 3}
-  m_Name: Convo_GeneralStore
+  m_Name: Convo_DaughterRilla
   m_EditorClassIdentifier: Assembly-CSharp::RelaxingDrive.Data.DialogueData
   lines:
-  - text: G'day mate, do you have any lamingtons
+  - text: G'day RIlla, how are you going? Do you have any lamingtons?
     speaker: {fileID: 11400000, guid: f666d5e565f77544a9c164874e26a4f6, type: 2}
     action: {fileID: 0}
-  - text: Sorry mate, the pies and sausage rolls are warm if you want one.
+  - text: Good mate, good. Nah, sorry, the pies and sausage rolls are warm if you
+      want one.
     speaker: {fileID: 11400000, guid: 4381fd9f0524cae4d92d803f10942d1c, type: 2}
     action: {fileID: 0}
-  - text: ok, I will grab a sausage roll
-    speaker: {fileID: 11400000, guid: 4381fd9f0524cae4d92d803f10942d1c, type: 2}
+  - text: 'Bugga, ... ok, no worries, I will grab a sausage roll. I am going to grab
+      Murray''s ute for you. '
+    speaker: {fileID: 11400000, guid: f666d5e565f77544a9c164874e26a4f6, type: 2}
     action: {fileID: 0}
-  - text: no worries, here you go.
+  - text: Great, I love that ute. Deel's can take you up the hill in her balloon.
+      Here's your sausage roll.
     speaker: {fileID: 11400000, guid: 4381fd9f0524cae4d92d803f10942d1c, type: 2}
     action: {fileID: 11400000, guid: ce8598dfd651b954d9030d9e4493c00c, type: 2}
-  - text: thanks mate, catch you later.
-    speaker: {fileID: 11400000, guid: 4381fd9f0524cae4d92d803f10942d1c, type: 2}
+  - text: Thanks Rilla, have a good one.
+    speaker: {fileID: 11400000, guid: f666d5e565f77544a9c164874e26a4f6, type: 2}
     action: {fileID: 11400000, guid: fa78c8ce4ec6ea2458ffd020e0c4f8d4, type: 2}
