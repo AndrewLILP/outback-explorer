@@ -45,11 +45,10 @@ public class RoadsideScatter : MonoBehaviour
     public int randomSeed = 12345;
 
     [Header("Surface")]
+    [Tooltip("Layer(s) your Terrain objects are on. Only Terrains are used as ground; other objects on this layer are ignored.")]
     public LayerMask groundLayer;
     public float maxSlopeDegrees = 35f;
     public bool alignToSurfaceNormal = true;
-    public float raycastHeight = 500f;
-    public float raycastDistance = 2000f;
 
     [System.Serializable]
     public struct ExclusionZone
@@ -211,18 +210,35 @@ public class RoadsideScatter : MonoBehaviour
         return result;
     }
 
+    // NEW (terrain height): reads the height straight from the Terrain instead of raycasting.
+    // A raycast stops at the first collider it meets, which can be a trigger zone,
+    // building or tree above the ground. Where terrains overlap, the highest one wins.
     private bool TryGetGroundPoint(Vector3 point, out Vector3 groundPos, out Vector3 normal)
     {
-        Vector3 rayOrigin = point + Vector3.up * raycastHeight;
-        if (Physics.Raycast(rayOrigin, Vector3.down, out RaycastHit hit, raycastDistance, groundLayer))
-        {
-            groundPos = hit.point;
-            normal = hit.normal;
-            return true;
-        }
         groundPos = point;
         normal = Vector3.up;
-        return false;
+        bool found = false;
+
+        foreach (Terrain terrain in Terrain.activeTerrains)
+        {
+            if (terrain.terrainData == null || !terrain.drawHeightmap) continue;
+            if ((groundLayer.value & (1 << terrain.gameObject.layer)) == 0) continue;
+
+            // Position across this terrain, 0..1 on each axis. Outside that range = not over it.
+            Vector3 origin = terrain.GetPosition();
+            Vector3 size = terrain.terrainData.size;
+            float u = (point.x - origin.x) / size.x;
+            float v = (point.z - origin.z) / size.z;
+            if (u < 0f || u > 1f || v < 0f || v > 1f) continue;
+
+            float height = terrain.SampleHeight(point) + origin.y;
+            if (found && height <= groundPos.y) continue;
+
+            groundPos = new Vector3(point.x, height, point.z);
+            normal = terrain.terrainData.GetInterpolatedNormal(u, v);
+            found = true;
+        }
+        return found;
     }
 
     private bool TryPickWeightedPrefab(System.Random rng, out GameObject prefab, out Vector2 scaleRange)

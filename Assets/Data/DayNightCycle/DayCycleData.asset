@@ -16,35 +16,35 @@ MonoBehaviour:
   - displayName: Morning
     durationMinutes: 5
     light:
-      sunElevation: 15
+      sunElevation: 20
       sunAzimuth: -80
-      colour: {r: 0.94041544, g: 0.9433962, b: 0.6496973, a: 1}
-      intensity: 1
+      colour: {r: 1, g: 0.9019608, b: 0.76862746, a: 1}
+      intensity: 1.25
   - displayName: Arvo
     durationMinutes: 3
     light:
-      sunElevation: 40
-      sunAzimuth: 25
-      colour: {r: 0.6603774, g: 0.17651585, b: 0.2486256, a: 1}
-      intensity: 1
+      sunElevation: 50
+      sunAzimuth: 0
+      colour: {r: 1, g: 0.9647059, b: 0.9098039, a: 1}
+      intensity: 1.35
   - displayName: Golden hour
     durationMinutes: 8
     light:
-      sunElevation: 18
+      sunElevation: 20
       sunAzimuth: 60
-      colour: {r: 0.70440245, g: 0.44460687, b: 0.12183049, a: 1}
-      intensity: 1.15
+      colour: {r: 1, g: 0.7764706, b: 0.5019608, a: 1}
+      intensity: 1.5
   - displayName: Dusk
     durationMinutes: 5
     light:
-      sunElevation: 6
+      sunElevation: 10
       sunAzimuth: 80
-      colour: {r: 0.57861626, g: 0.21279903, b: 0.07460143, a: 1}
-      intensity: 0.65
+      colour: {r: 1, g: 0.627451, b: 0.4392157, a: 1}
+      intensity: 0.6
   endOfDayLight:
-    sunElevation: 1
+    sunElevation: 4
     sunAzimuth: 90
-    colour: {r: 0.6, g: 0.42, b: 0.5, a: 1}
-    intensity: 0.3
+    colour: {r: 0.627451, g: 0.54901963, b: 0.6901961, a: 1}
+    intensity: 0.4
   newDayWarningSeconds: 20
   dawnTransitionSeconds: 10

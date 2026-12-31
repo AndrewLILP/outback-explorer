@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: keepsake_UtePhoto
   m_EditorClassIdentifier: Assembly-CSharp::RelaxingDrive.Data.CollectibleData
   id: keepsake_utePhoto
-  displayName: Ute
+  displayName: Ute photo
   icon: {fileID: 0}
   description: Photo of Murray's Ute
   category: 1

@@ -31,3 +31,7 @@ MonoBehaviour:
   - text: Thanks Rilla, have a good one.
     speaker: {fileID: 11400000, guid: f666d5e565f77544a9c164874e26a4f6, type: 2}
     action: {fileID: 11400000, guid: fa78c8ce4ec6ea2458ffd020e0c4f8d4, type: 2}
+  conversationId: 
+  cooldownSeconds: 60
+  maxUses: 2
+  refreshDaily: 1

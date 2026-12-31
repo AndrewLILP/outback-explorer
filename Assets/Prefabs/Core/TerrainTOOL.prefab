@@ -47,5 +47,5 @@ MonoBehaviour:
   roadMesh: {fileID: 0}
   terrain: {fileID: 0}
   blendDistance: 50
-  blendSmoothness: 0.5
-  applyBlend: 0
+  blendSmoothness: 0.588
+  applyBlend: 1

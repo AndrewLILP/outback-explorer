@@ -1,5 +1,5 @@
 // DialogueData.cs
-// Location: Assets/Scripts/Data/Dialogue/DialogueData.cs  (replaces the old DialogueData.cs)
+// Location: Assets/Scripts/Data/Dialogue/DialogueData.cs  (replaces the current DialogueData.cs)
 //
 // One conversation: an ordered list of DialogueLines, each with its own speaker.
 // Set the order in the Inspector by dragging lines up and down.
@@ -7,7 +7,23 @@
 // REPLACED (Dec 2026): the old version had ONE speakerName and a string[] of
 // lines, so only one character could talk. The class name is kept so
 // InteractableObject and other existing references still compile.
-// Any old DialogueData assets will lose their lines - recreate them.
+//
+// UPDATED (23 Dec 2026): repeat rules. Changes are marked "NEW (repeat rules)".
+//   - Cooldown:      seconds before the SAME conversation can be had again.
+//   - Max uses:      how many times it can be had (0 = unlimited).
+//   - Refresh daily: the use count goes back to 0 when a new day dawns.
+//
+// These are just DATA here. ConversationTracker does the counting and
+// remembering, so this asset stays a plain description of "what is said and
+// how often" (Single Responsibility).
+//
+// Recipes:
+//   One-time story chat  -> Max Uses 1, Refresh Daily off
+//   Sausage roll per day -> Max Uses 1, Refresh Daily on
+//   Chatty local         -> Max Uses 0, Cooldown 60
+//
+// The counter belongs to THIS ASSET. Two NPCs using the same asset share one
+// count, so give each shop its own conversation asset.
 //
 // Create via: Right-click → Create → Relaxing Drive → Dialogue → Conversation
 
@@ -22,7 +38,32 @@ namespace RelaxingDrive.Data
         [Tooltip("Played top to bottom. Drag to reorder.")]
         [SerializeField] private List<DialogueLine> lines = new List<DialogueLine>();
 
+        // ===== NEW (repeat rules) =============================================
+        [Header("Repeat Rules")]
+        [Tooltip("The id written to the save file. Leave blank to use the asset name. " +
+                 "If you rename the asset or change this id, old saves forget how often it was used.")]
+        [SerializeField] private string conversationId = "";
+
+        [Tooltip("Seconds of play (not counted while paused) before this conversation can be had again. 0 = no wait.")]
+        [SerializeField, Min(0f)] private float cooldownSeconds = 60f;
+
+        [Tooltip("How many times the player can have this conversation. 0 = unlimited. " +
+                 "With Refresh Daily on, this is the limit per day.")]
+        [SerializeField, Min(0)] private int maxUses = 0;
+
+        [Tooltip("Reset the use count when a new day dawns (e.g. one sausage roll per day).")]
+        [SerializeField] private bool refreshDaily = false;
+        // ===== END NEW ========================================================
+
         public int LineCount => lines != null ? lines.Count : 0;
+
+        // NEW (repeat rules)
+        /// <summary>The id used in the save file: the custom id if set, otherwise the asset name.</summary>
+        public string ConversationId => string.IsNullOrWhiteSpace(conversationId) ? name : conversationId.Trim();
+        public float CooldownSeconds => cooldownSeconds;
+        public int MaxUses => maxUses;
+        public bool HasUseLimit => maxUses > 0;
+        public bool RefreshDaily => refreshDaily;
 
         /// <summary>The line at 'index', or null if out of range.</summary>
         public DialogueLine GetLine(int index)

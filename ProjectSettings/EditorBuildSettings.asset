@@ -7,7 +7,7 @@ EditorBuildSettings:
   m_Scenes:
   - enabled: 0
     path: Assets/Scenes/SampleScene.unity
-    guid: 99c9720ab356a0642a771bea13969a05
+    guid: 9fc304c21f7cd2f4488fcd65fea12554
   - enabled: 0
     path: Assets/Pup Up Productions/Rural Australia Pack/Demo/Demo Scene.unity
     guid: d4006bb7f26cf404a8b438149092da20
@@ -20,6 +20,9 @@ EditorBuildSettings:
   - enabled: 0
     path: Assets/RealisticCarControllerV4/Demo Scenes/RCC_City_CarSelectionWithLoadScene.unity
     guid: a0b314d8fbd5b14448f3aefa6259ccfa
+  - enabled: 1
+    path: Assets/Scenes/LoadingScene.unity
+    guid: 2a57a93bc1b2bc44594d3789a43cfcf2
   - enabled: 1
     path: Assets/RealisticCarControllerV4/Demo Scenes/RCC_City_CarSelectionWithLoadedScene.unity
     guid: 4ed4684c5573f9e45b300ebeababe238

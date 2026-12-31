@@ -1,5 +1,5 @@
 // DialogueManager.cs
-// Location: Assets/Scripts/Core/DialogueManager.cs  (replaces the old DialogueManager.cs)
+// Location: Assets/Scripts/Core/DialogueManager.cs  (replaces the current DialogueManager.cs)
 //
 // The "brain" of a conversation: which conversation is playing and which line
 // we're on. It does NOT read input and does NOT draw UI.
@@ -17,6 +17,17 @@
 //     missing instance returns null quietly instead of logging an error.
 //   - Method names kept (StartDialogue / AdvanceDialogue / EndDialogue /
 //     IsDialogueActive) so InteractableObject still compiles.
+//
+// UPDATED (23 Dec 2026): repeat rules. Changes are marked "NEW (repeat rules)".
+//   - OnAnyDialogueCompleted: a STATIC event fired only when the player passes
+//     the last line (not when a conversation is cut short). ConversationTracker
+//     listens to it to count uses and start cooldowns.
+//     Why static? The tracker survives scene changes but this manager doesn't,
+//     so a static event lets the tracker subscribe once, without needing to
+//     find "this scene's" manager every time.
+//   - StartDialogue refuses a conversation that's on cooldown or used up.
+//     TalkableNPC already hides the prompt; this is the safety net for any
+//     other caller (e.g. InteractableObject).
 
 using System;
 using UnityEngine;
@@ -39,6 +50,12 @@ namespace RelaxingDrive.Core
 
         /// <summary>The conversation finished (or was cut short).</summary>
         public event Action<DialogueData> OnDialogueEnded;
+
+        /// <summary>
+        /// NEW (repeat rules): the player reached the END of a conversation
+        /// (fired after OnDialogueEnded). Not fired when one is cut short.
+        /// </summary>
+        public static event Action<DialogueData> OnAnyDialogueCompleted;
 
         #endregion
 
@@ -69,7 +86,8 @@ namespace RelaxingDrive.Core
 
         /// <summary>
         /// Starts a conversation from its first line.
-        /// Returns false (and does nothing) if one is already playing or the data is empty.
+        /// Returns false (and does nothing) if one is already playing, the data is
+        /// empty, or the conversation is on cooldown / used up.
         /// </summary>
         public bool StartDialogue(DialogueData dialogue)
         {
@@ -83,6 +101,15 @@ namespace RelaxingDrive.Core
             if (dialogue == null || dialogue.LineCount == 0)
             {
                 Debug.LogWarning("[DialogueManager] Can't start dialogue - no DialogueData, or it has no lines.", this);
+                return false;
+            }
+
+            // NEW (repeat rules): safety net. Null tracker (app quitting) = allow.
+            ConversationTracker tracker = ConversationTracker.Instance;
+            if (tracker != null && !tracker.IsAvailable(dialogue))
+            {
+                Log($"'{dialogue.name}' isn't available yet (cooldown {tracker.CooldownRemaining(dialogue):0}s, " +
+                    $"used {tracker.TimesUsed(dialogue)}/{(dialogue.HasUseLimit ? dialogue.MaxUses.ToString() : "unlimited")}).");
                 return false;
             }
 
@@ -104,7 +131,11 @@ namespace RelaxingDrive.Core
 
             if (currentLineIndex >= currentDialogue.LineCount)
             {
+                // NEW (repeat rules): reaching the end is a COMPLETED conversation.
+                DialogueData finished = currentDialogue;
                 EndDialogue();
+                Log($"Completed '{finished.name}'");
+                OnAnyDialogueCompleted?.Invoke(finished);
                 return;
             }
 

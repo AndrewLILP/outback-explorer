@@ -1,5 +1,5 @@
 // TalkableNPC.cs
-// Location: Assets/Scripts/World/TalkableNPC.cs
+// Location: Assets/Scripts/World/TalkableNPC.cs  (replaces the current TalkableNPC.cs)
 //
 // Marks a character as someone the player can walk up to and talk to.
 // Put it on the NPC (e.g. the General Store shopkeeper) and assign a Conversation.
@@ -11,16 +11,23 @@
 //
 // Every NPC registers itself in a static list, so OnFootState can find the
 // nearest one without scene searches or hard references (works for any number of NPCs).
+//
+// UPDATED (23 Dec 2026): repeat rules. Changes are marked "NEW (repeat rules)".
+//   CanTalk is now also false while the conversation is on cooldown or used
+//   up, so FindInRange skips this NPC and the Talk prompt simply isn't shown.
+//   The rules live on the DialogueData asset; ConversationTracker keeps the counts.
 
 using System.Collections.Generic;
 using UnityEngine;
 using RelaxingDrive.Data;
+using RelaxingDrive.Core; // NEW (repeat rules): ConversationTracker
 
 namespace RelaxingDrive.World
 {
     public class TalkableNPC : MonoBehaviour
     {
-        [Tooltip("The conversation that plays when the player talks to this NPC.")]
+        [Tooltip("The conversation that plays when the player talks to this NPC. " +
+                 "Its cooldown / max uses / daily refresh are set on the conversation asset.")]
         [SerializeField] private DialogueData conversation;
 
         [Tooltip("Action text for the prompt. InteractionPromptUI adds the E / A keycap itself.")]
@@ -38,8 +45,23 @@ namespace RelaxingDrive.World
         public DialogueData Conversation => conversation;
         public string PromptText => promptText;
 
-        /// <summary>Only offered when there is something to say.</summary>
-        public bool CanTalk => conversation != null && conversation.LineCount > 0;
+        /// <summary>Has lines to say (ignores cooldowns and limits).</summary>
+        public bool HasConversation => conversation != null && conversation.LineCount > 0;
+
+        /// <summary>
+        /// Only offered when there is something to say AND it's allowed right now.
+        /// NEW (repeat rules): asks ConversationTracker about cooldown / use limit.
+        /// A null tracker only happens while the app is quitting - allow it then.
+        /// </summary>
+        public bool CanTalk
+        {
+            get
+            {
+                if (!HasConversation) return false;
+                ConversationTracker tracker = ConversationTracker.Instance;
+                return tracker == null || tracker.IsAvailable(conversation);
+            }
+        }
 
         private void Awake()
         {
@@ -53,7 +75,7 @@ namespace RelaxingDrive.World
         private void OnEnable() => registered.Add(this);
         private void OnDisable() => registered.Remove(this);
 
-        /// <summary>The closest NPC with something to say within its range of 'playerPosition', or null.</summary>
+        /// <summary>The closest NPC that can talk right now within its range of 'playerPosition', or null.</summary>
         public static TalkableNPC FindInRange(Vector3 playerPosition)
         {
             TalkableNPC best = null;
@@ -61,15 +83,15 @@ namespace RelaxingDrive.World
 
             foreach (TalkableNPC npc in registered)
             {
+                // Squared distances: same answer as Distance(), no square root.
+                // Distance first (cheap), then CanTalk, so the tracker is only
+                // asked about NPCs that are actually nearby.
+                float sqr = (npc.transform.position - playerPosition).sqrMagnitude;
+                if (sqr > npc.range * npc.range || sqr >= bestSqr) continue;
                 if (!npc.CanTalk) continue;
 
-                // Squared distances: same answer as Distance(), no square root.
-                float sqr = (npc.transform.position - playerPosition).sqrMagnitude;
-                if (sqr <= npc.range * npc.range && sqr < bestSqr)
-                {
-                    best = npc;
-                    bestSqr = sqr;
-                }
+                best = npc;
+                bestSqr = sqr;
             }
 
             return best;

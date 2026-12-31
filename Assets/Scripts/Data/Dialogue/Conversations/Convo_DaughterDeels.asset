@@ -30,3 +30,7 @@ MonoBehaviour:
   - text: Thanks Deels, let's go.
     speaker: {fileID: 11400000, guid: f666d5e565f77544a9c164874e26a4f6, type: 2}
     action: {fileID: 11400000, guid: b463f3b356f8470489aa83664b5b1e83, type: 2}
+  conversationId: 
+  cooldownSeconds: 6000
+  maxUses: 2
+  refreshDaily: 1

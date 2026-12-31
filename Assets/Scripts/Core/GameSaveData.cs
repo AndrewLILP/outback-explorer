@@ -13,11 +13,15 @@
 // UPDATED (5 Dec 2026): save version 4 adds collectibles (item counts) and
 // collectible sources (which shop/pickup/car was used on which day).
 // Older saves load with both lists empty. Changes are marked "NEW (v4)".
+//
+// UPDATED (23 Dec 2026): save version 5 adds conversationUses (how many
+// times each conversation was had, and on which day). Older saves load with
+// the list empty, so every conversation is available. Marked "NEW (v5)".
 
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using RelaxingDrive.Data; // NEW (v4): CollectibleCountEntry, SourceUseEntry
+using RelaxingDrive.Data; // CollectibleCountEntry, SourceUseEntry (v4), ConversationUseEntry (v5)
 
 namespace RelaxingDrive.Core
 {
@@ -108,6 +112,17 @@ namespace RelaxingDrive.Core
 
         #endregion
 
+        #region Conversations (NEW (v5))
+
+        /// <summary>
+        /// How many times each conversation was had, and the day it was last had.
+        /// Each row looks like {"id":"Store_SausageRoll","timesUsed":1,"lastDayUsed":2}.
+        /// Cooldowns are not saved - a reload clears them.
+        /// </summary>
+        public List<ConversationUseEntry> conversationUses = new List<ConversationUseEntry>();
+
+        #endregion
+
         #region Metadata
 
         /// <summary>
@@ -121,8 +136,9 @@ namespace RelaxingDrive.Core
         /// v1 = original. v2 = added localSightings / remoteSightings.
         /// v3 = added hasTimeOfDay / timeOfDay.
         /// v4 = added collectibles / collectibleSources.
+        /// v5 = added conversationUses.
         /// </summary>
-        public int saveVersion = 4; // CHANGED (was 3)
+        public int saveVersion = 5; // CHANGED (was 4)
 
         #endregion
 
@@ -250,7 +266,8 @@ namespace RelaxingDrive.Core
                    $"- Local Sightings: {localSightings.Count}\n" +
                    $"- Remote Sightings: {remoteSightings.Count}\n" +
                    $"- Time of Day: {(hasTimeOfDay ? timeOfDay.ToString() : "none")}\n" +
-                   $"- Collectibles: {collectibles.Count} items, {collectibleSources.Count} used sources\n" + // NEW (v4)
+                   $"- Collectibles: {collectibles.Count} items, {collectibleSources.Count} used sources\n" +
+                   $"- Conversations Used: {conversationUses.Count}\n" + // NEW (v5)
                    $"- Buildings Activated: {activatedBuildingIDs.Count}";
         }
 

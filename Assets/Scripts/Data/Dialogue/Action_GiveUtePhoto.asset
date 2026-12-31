@@ -12,4 +12,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f7b08cefd98a0044da373f9bd84ab12e, type: 3}
   m_Name: Action_GiveUtePhoto
   m_EditorClassIdentifier: Assembly-CSharp::RelaxingDrive.Data.LogMessageAction
-  message: 'Player collected: Ute'
+  message: 'Player collected: Ute photo'

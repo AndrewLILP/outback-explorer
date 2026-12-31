@@ -20,6 +20,9 @@
 //
 // UPDATED (5 Dec 2026): saves/loads/resets/destroys CollectibleManager
 // (save version 4). Changes are marked "NEW (collectibles)".
+//
+// UPDATED (23 Dec 2026): saves/loads/resets/destroys ConversationTracker
+// (save version 5). Changes are marked "NEW (conversations)".
 
 using System.Collections.Generic;
 using System.IO;
@@ -231,6 +234,7 @@ namespace RelaxingDrive.Core
                     Debug.Log($"- Local/Remote Sightings: {saveData.localSightings.Count}/{saveData.remoteSightings.Count}"); // NEW (sightings)
                     Debug.Log($"- Time of Day: {(saveData.hasTimeOfDay ? saveData.timeOfDay.ToString() : "none")}"); // NEW (time save)
                     Debug.Log($"- Collectibles: {saveData.collectibles.Count} items / {saveData.collectibleSources.Count} used sources"); // NEW (collectibles)
+                    Debug.Log($"- Conversations Used: {saveData.conversationUses.Count}"); // NEW (conversations)
                     Debug.Log($"- Buildings Activated: {saveData.activatedBuildingIDs.Count}");
                     Debug.Log("[GameSaveManager] ✅ Save successful!");
                 }
@@ -277,6 +281,7 @@ namespace RelaxingDrive.Core
                     Debug.Log($"- Animals Discovered: {saveData.discoveredAnimals.Count}");
                     Debug.Log($"- Local/Remote Sightings: {saveData.localSightings.Count}/{saveData.remoteSightings.Count}"); // NEW (sightings)
                     Debug.Log($"- Collectibles: {saveData.collectibles.Count} items / {saveData.collectibleSources.Count} used sources"); // NEW (collectibles)
+                    Debug.Log($"- Conversations Used: {saveData.conversationUses?.Count ?? 0}"); // NEW (conversations)
                     Debug.Log($"- Buildings Activated: {saveData.activatedBuildingIDs.Count}");
                     Debug.Log("[GameSaveManager] Auto-loaded save file on start");
                 }
@@ -358,6 +363,14 @@ namespace RelaxingDrive.Core
                 Debug.Log($"[GameSaveManager] Saved {saveData.collectibles.Count} collectibles / {saveData.collectibleSources.Count} used sources");
             }
 
+            // NEW (conversations): times used + day last used. ConversationTracker is
+            // DontDestroyOnLoad too, so this also works from the pause menu.
+            if (ConversationTracker.Instance != null)
+            {
+                saveData.conversationUses = ConversationTracker.Instance.GetUseEntries();
+                Debug.Log($"[GameSaveManager] Saved use counts for {saveData.conversationUses.Count} conversations");
+            }
+
             // Collect activated building IDs
             saveData.activatedBuildingIDs = activatedBuildingsRuntime.ToList();
             Debug.Log($"[GameSaveManager] Collected {saveData.activatedBuildingIDs.Count} activated buildings");
@@ -408,6 +421,13 @@ namespace RelaxingDrive.Core
             {
                 CollectibleManager.Instance.LoadCollectionData(saveData.collectibles, saveData.collectibleSources);
                 Debug.Log($"[GameSaveManager] Loaded {saveData.collectibles?.Count ?? 0} collectibles / {saveData.collectibleSources?.Count ?? 0} used sources");
+            }
+
+            // NEW (conversations): v1-v4 saves have no list - every conversation starts available.
+            if (ConversationTracker.Instance != null)
+            {
+                ConversationTracker.Instance.LoadUseData(saveData.conversationUses);
+                Debug.Log($"[GameSaveManager] Loaded use counts for {saveData.conversationUses?.Count ?? 0} conversations");
             }
 
             // Restore activated buildings
@@ -569,6 +589,13 @@ namespace RelaxingDrive.Core
                 Debug.Log("[GameSaveManager] - Destroyed CollectibleManager");
             }
 
+            // NEW (conversations): Destroy ConversationTracker
+            if (ConversationTracker.Instance != null)
+            {
+                Destroy(ConversationTracker.Instance.gameObject);
+                Debug.Log("[GameSaveManager] - Destroyed ConversationTracker");
+            }
+
             // Destroy GameSaveManager (this instance)
             Debug.Log("[GameSaveManager] - Destroying GameSaveManager");
             Destroy(gameObject);
@@ -613,6 +640,13 @@ namespace RelaxingDrive.Core
             {
                 CollectibleManager.Instance.ResetAll();
                 Debug.Log("[GameSaveManager] - CollectibleManager reset");
+            }
+
+            // NEW (conversations): Reset ConversationTracker
+            if (ConversationTracker.Instance != null)
+            {
+                ConversationTracker.Instance.ResetAll();
+                Debug.Log("[GameSaveManager] - ConversationTracker reset");
             }
 
             Debug.Log("[GameSaveManager] - All managers reset complete");

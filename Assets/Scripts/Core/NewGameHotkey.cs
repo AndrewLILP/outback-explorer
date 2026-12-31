@@ -86,6 +86,12 @@ namespace RelaxingDrive.Core
 
         #region Input Callbacks
 
+        private void Awake()
+{
+    // Dev shortcut only: remove it from release builds
+    if (!Debug.isDebugBuild) Destroy(this);
+}
+
         private void OnHoldStarted(InputAction.CallbackContext context)
         {
             // Hook point: later you could show a UI Toolkit "Hold to start new game" ring here.

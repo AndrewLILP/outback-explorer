@@ -17,14 +17,18 @@ MonoBehaviour:
     speaker: {fileID: 11400000, guid: f666d5e565f77544a9c164874e26a4f6, type: 2}
     action: {fileID: 0}
   - text: Nah mate, the pies are warm if you want one.
-    speaker: {fileID: 11400000, guid: 4381fd9f0524cae4d92d803f10942d1c, type: 2}
+    speaker: {fileID: 0}
     action: {fileID: 0}
-  - text: ok, I will grab a chicken pie.
-    speaker: {fileID: 11400000, guid: 4381fd9f0524cae4d92d803f10942d1c, type: 2}
+  - text: Ok, I will grab a chicken pie.
+    speaker: {fileID: 11400000, guid: f666d5e565f77544a9c164874e26a4f6, type: 2}
     action: {fileID: 0}
-  - text: great, here you go.
-    speaker: {fileID: 11400000, guid: 4381fd9f0524cae4d92d803f10942d1c, type: 2}
+  - text: Great, here you go.
+    speaker: {fileID: 0}
     action: {fileID: 11400000, guid: 1c69589a4f25f674aadb0bb57989986b, type: 2}
-  - text: thanks mate, have a good one.
-    speaker: {fileID: 11400000, guid: 4381fd9f0524cae4d92d803f10942d1c, type: 2}
+  - text: Thanks mate, have a good one.
+    speaker: {fileID: 11400000, guid: f666d5e565f77544a9c164874e26a4f6, type: 2}
     action: {fileID: 11400000, guid: 6631a3c5d94fb6d43a66d0587c61f2a4, type: 2}
+  conversationId: 
+  cooldownSeconds: 60
+  maxUses: 2
+  refreshDaily: 1
