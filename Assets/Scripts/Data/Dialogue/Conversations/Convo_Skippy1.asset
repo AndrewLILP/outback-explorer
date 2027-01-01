@@ -19,22 +19,24 @@ MonoBehaviour:
   - text: Tsk-tsk-tsk
     speaker: {fileID: 11400000, guid: 3ed21980287ecd44088a7f8e583dab28, type: 2}
     action: {fileID: 0}
-  - text: Where can I find a platypus?
+  - text: Where can I find other animals?
     speaker: {fileID: 11400000, guid: f666d5e565f77544a9c164874e26a4f6, type: 2}
     action: {fileID: 0}
   - text: Klk-klk
     speaker: {fileID: 11400000, guid: 3ed21980287ecd44088a7f8e583dab28, type: 2}
     action: {fileID: 0}
-  - text: Oh, near a little river or billabong. That makes sense.
+  - text: Oh, near trees, small islands, little rivers, billabongs ... That makes
+      sense.
     speaker: {fileID: 11400000, guid: f666d5e565f77544a9c164874e26a4f6, type: 2}
     action: {fileID: 0}
   - text: Ch-ch-ch
     speaker: {fileID: 11400000, guid: 3ed21980287ecd44088a7f8e583dab28, type: 2}
     action: {fileID: 0}
-  - text: 'Oh, dusk is the best time to find them. Thanks! '
+  - text: 'Thanks! '
     speaker: {fileID: 11400000, guid: f666d5e565f77544a9c164874e26a4f6, type: 2}
     action: {fileID: 0}
   conversationId: Skippy1
   cooldownSeconds: 10
   maxUses: 10
   refreshDaily: 1
+  conditions: []

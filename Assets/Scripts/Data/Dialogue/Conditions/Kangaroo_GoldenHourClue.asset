@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7279f15978586934a8876b4584c45546, type: 3}
+  m_Name: Kangaroo_GoldenHourClue
+  m_EditorClassIdentifier: Assembly-CSharp::RelaxingDrive.Data.DialogueData
+  lines:
+  - text: Tch tch! Tch-tch-tch!
+    speaker: {fileID: 11400000, guid: 3ed21980287ecd44088a7f8e583dab28, type: 2}
+    action: {fileID: 0}
+  - text: 'Look at the light. Golden hour is amazing '
+    speaker: {fileID: 11400000, guid: f666d5e565f77544a9c164874e26a4f6, type: 2}
+    action: {fileID: 0}
+  - text: "Chh-chh\u2026 tch!"
+    speaker: {fileID: 11400000, guid: 3ed21980287ecd44088a7f8e583dab28, type: 2}
+    action: {fileID: 0}
+  - text: Tch tch! Tch-tch-tch!
+    speaker: {fileID: 11400000, guid: f666d5e565f77544a9c164874e26a4f6, type: 2}
+    action: {fileID: 0}
+  - text: Fair Dinkum! The playtpus are easy to find in the rivers and billabongs
+      now. Thanks
+    speaker: {fileID: 11400000, guid: 3ed21980287ecd44088a7f8e583dab28, type: 2}
+    action: {fileID: 0}
+  conversationId: SkipGoldenHour
+  cooldownSeconds: 60
+  maxUses: 0
+  refreshDaily: 1
+  conditions:
+  - {fileID: 11400000, guid: cca68b3b2fadcb248b66a397eae317db, type: 2}

@@ -1,0 +1,15 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dffcc97e4422dc64294ec2ca93c50ed3, type: 3}
+  m_Name: Condition_AfterRillaClue
+  m_EditorClassIdentifier: Assembly-CSharp::RelaxingDrive.Data.ConversationCompletedCondition
+  conversation: {fileID: 11400000, guid: 7fe20d39d11ad9149b9cebb5dbb48990, type: 2}

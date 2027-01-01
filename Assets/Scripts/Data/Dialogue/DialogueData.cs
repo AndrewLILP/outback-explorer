@@ -13,6 +13,11 @@
 //   - Max uses:      how many times it can be had (0 = unlimited).
 //   - Refresh daily: the use count goes back to 0 when a new day dawns.
 //
+// UPDATED (31 Dec 2026): conditions. Changes are marked "NEW (conditions)".
+//   - An optional list of DialogueCondition assets (golden hour, award earned...).
+//     ALL must be met. An empty list = no conditions, so existing conversations
+//     behave exactly as before.
+//
 // These are just DATA here. ConversationTracker does the counting and
 // remembering, so this asset stays a plain description of "what is said and
 // how often" (Single Responsibility).
@@ -21,6 +26,7 @@
 //   One-time story chat  -> Max Uses 1, Refresh Daily off
 //   Sausage roll per day -> Max Uses 1, Refresh Daily on
 //   Chatty local         -> Max Uses 0, Cooldown 60
+//   Golden hour special  -> Max Uses 1, Refresh Daily on, plus a Time Of Day condition
 //
 // The counter belongs to THIS ASSET. Two NPCs using the same asset share one
 // count, so give each shop its own conversation asset.
@@ -55,6 +61,12 @@ namespace RelaxingDrive.Data
         [SerializeField] private bool refreshDaily = false;
         // ===== END NEW ========================================================
 
+        // ===== NEW (conditions) ===============================================
+        [Header("Conditions")]
+        [Tooltip("Optional. ALL of these must be true before this conversation is offered. Empty = always.")]
+        [SerializeField] private List<DialogueCondition> conditions = new List<DialogueCondition>();
+        // ===== END NEW ========================================================
+
         public int LineCount => lines != null ? lines.Count : 0;
 
         // NEW (repeat rules)
@@ -64,6 +76,22 @@ namespace RelaxingDrive.Data
         public int MaxUses => maxUses;
         public bool HasUseLimit => maxUses > 0;
         public bool RefreshDaily => refreshDaily;
+
+        // NEW (conditions)
+        public IReadOnlyList<DialogueCondition> Conditions => conditions;
+        public bool HasConditions => conditions.Count > 0;
+
+        /// <summary>
+        /// NEW (conditions): true if every condition is met (or there are none).
+        /// An empty or missing slot counts as NOT met: if a condition asset is
+        /// deleted by accident, a story line stays hidden rather than playing early.
+        /// </summary>
+        public bool AreConditionsMet()
+        {
+            foreach (DialogueCondition condition in conditions)
+                if (condition == null || !condition.IsMet()) return false;
+            return true;
+        }
 
         /// <summary>The line at 'index', or null if out of range.</summary>
         public DialogueLine GetLine(int index)

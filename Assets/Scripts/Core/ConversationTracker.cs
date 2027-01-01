@@ -1,5 +1,5 @@
 // ConversationTracker.cs
-// Location: Assets/Scripts/Core/ConversationTracker.cs
+// Location: Assets/Scripts/Core/ConversationTracker.cs  (replaces the current ConversationTracker.cs)
 //
 // Remembers how often each conversation has been had, and answers one
 // question: "Can this conversation be had right now?"
@@ -16,6 +16,12 @@
 //             when the LAST line is passed. Walking off halfway doesn't count.
 //             This is the Observer pattern: DialogueManager never calls this
 //             class, so dialogue still works if the tracker is removed.
+//
+// UPDATED (31 Dec 2026): conditions. Changes are marked "NEW (conditions)".
+//   - IsAvailable also asks the conversation whether its conditions are met.
+//     Everyone already asks IsAvailable, so this one line covers them all.
+//   - HasEverCompleted: used by ConversationCompletedCondition.
+//   - No save change: conditions read things that are already saved.
 //
 // ---- Why a "gameplay clock" instead of Time.time? ------------------------
 // The pause menu is its own scene, but this object survives it
@@ -161,12 +167,15 @@ namespace RelaxingDrive.Core
 
         /// <summary>
         /// Can this conversation be had right now? False while on cooldown,
-        /// or once its use limit is reached (until tomorrow, if it refreshes daily).
+        /// once its use limit is reached (until tomorrow, if it refreshes daily),
+        /// or while any of its conditions isn't met.
         /// </summary>
         public bool IsAvailable(DialogueData dialogue)
         {
             if (dialogue == null) return false;
-            return CooldownRemaining(dialogue) <= 0f && !IsUsedUp(dialogue);
+            return CooldownRemaining(dialogue) <= 0f
+                && !IsUsedUp(dialogue)
+                && dialogue.AreConditionsMet(); // NEW (conditions)
         }
 
         /// <summary>Seconds of play left before it can be had again (0 = ready).</summary>
@@ -189,6 +198,18 @@ namespace RelaxingDrive.Core
             if (dialogue.RefreshDaily && record.lastDayUsed < CurrentDay) return 0;
 
             return record.timesUsed;
+        }
+
+        /// <summary>
+        /// NEW (conditions): has this conversation been finished at least once, on ANY day?
+        /// TimesUsed can't answer that, because it goes back to 0 each day for
+        /// conversations that refresh daily. The record itself is never removed.
+        /// </summary>
+        public bool HasEverCompleted(DialogueData dialogue)
+        {
+            return dialogue != null
+                && uses.TryGetValue(dialogue.ConversationId, out UseRecord record)
+                && record.timesUsed > 0;
         }
 
         /// <summary>True once the use limit is reached. Always false with no limit (Max Uses 0).</summary>
