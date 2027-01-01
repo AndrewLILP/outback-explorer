@@ -75,6 +75,11 @@
 //   - Getting in calls PlayerStateManager.SwitchToDriving(vehicle), which swaps
 //     the active car if needed. The reach (was carInteractionRange = 5) now
 //     lives on each DrivableVehicle.
+//
+// UPDATED (1 Jan 2027, skiing): changes marked "NEW (ski)".
+//   - A sixth on-foot interaction: putting on skis
+//     (SkiLaunchPoint -> PlayerStateManager.SwitchToSkiing).
+//     Priority: board, balloon, skis, pickup, NPC, car.
 using UnityEngine;
 using RelaxingDrive.Core;  // NEW (dialogue): DialogueManager
 using RelaxingDrive.World;
@@ -86,7 +91,7 @@ namespace RelaxingDrive.Player
     /// State when player is walking around (not in car).
     /// Handles character controller movement and interaction detection.
     /// Shows an input-aware "[E] / (A) Enter Car", "Drive Pickup", "Hop on board",
-    /// "Climb in", "Talk" or "Pick up ..." prompt.
+    /// "Climb in", "Put on skis", "Talk" or "Pick up ..." prompt.
     ///
     /// Supports two walking-controller paths:
     /// - Starter Assets ThirdPersonController (RCC/Steam scene) - that component
@@ -99,8 +104,8 @@ namespace RelaxingDrive.Player
     /// </summary>
     public class OnFootState : PlayerState
     {
-        // NEW (river / balloon / dialogue / pickup): what the Interact button would do right now.
-        private enum PromptTarget { None, Car, Board, Balloon, Talk, Pickup }
+        // NEW (river / balloon / dialogue / pickup / ski): what the Interact button would do right now.
+        private enum PromptTarget { None, Car, Board, Balloon, Talk, Pickup, Skis }
 
         // NEW (river): camera tilt (degrees down) when arriving somewhere, e.g. off the SUP.
         // Matches FloatingState's default view so the hand-off feels continuous.
@@ -122,10 +127,11 @@ namespace RelaxingDrive.Player
         private DrivableVehicle nearbyVehicle;
         private DrivableVehicle promptedVehicle;
 
-        // NEW (river / balloon): current interaction target and the ride in reach (if any)
+        // NEW (river / balloon / ski): current interaction target and the ride in reach (if any)
         private PromptTarget currentTarget = PromptTarget.None;
         private RiverLaunchPoint nearbyLaunch;
         private BalloonLaunchPoint nearbyBalloon; // NEW (balloon)
+        private SkiLaunchPoint nearbySkis;        // NEW (ski)
 
         // NEW (dialogue): NPC in reach, and conversation state
         private TalkableNPC nearbyNpc;
@@ -156,7 +162,7 @@ namespace RelaxingDrive.Player
 
         /// <summary>
         /// NEW (river): the next Enter() places the player here instead of beside the car.
-        /// Used once, then forgotten. Also used by the balloon's step-off spot.
+        /// Used once, then forgotten. Also used by the balloon's step-off spot and the skis.
         /// </summary>
         public void SetArrivalPoint(Vector3 position, Quaternion rotation)
         {
@@ -175,6 +181,7 @@ namespace RelaxingDrive.Player
             currentTarget = PromptTarget.None;
             nearbyLaunch = null;
             nearbyBalloon = null; // NEW (balloon)
+            nearbySkis = null;    // NEW (ski)
             nearbyNpc = null;     // NEW (dialogue)
             isTalking = false;    // NEW (dialogue)
             nearbyPickup = null;  // NEW (pickup)
@@ -219,7 +226,7 @@ namespace RelaxingDrive.Player
                 Debug.LogWarning("[OnFootState] InteractionPromptUI not found in scene!");
             }
 
-            // NEW (river): arriving from a ride (river craft landing or balloon step-off spot).
+            // NEW (river): arriving from a ride (river craft landing, balloon step-off spot or skis).
             // Otherwise (getting out of the car) -> next to the car, right side
             // for Australian driving. The CharacterController is still OFF here,
             // which is what makes setting the position directly safe.
@@ -398,9 +405,9 @@ namespace RelaxingDrive.Player
         }
 
         /// <summary>
-        /// NEW (river / balloon / dialogue / pickup / swap): works out what Interact would do right now
-        /// (board, balloon, pickup, NPC, car or nothing) and only touches the prompt when that changes.
-        /// Priority: board, balloon, pickup, NPC, car - the more specific, closer-range things win.
+        /// NEW (river / balloon / dialogue / pickup / swap / ski): works out what Interact would do right now
+        /// (board, balloon, skis, pickup, NPC, car or nothing) and only touches the prompt when that changes.
+        /// Priority: board, balloon, skis, pickup, NPC, car - the more specific, closer-range things win.
         /// </summary>
         private void UpdateInteractionTarget()
         {
@@ -408,6 +415,7 @@ namespace RelaxingDrive.Player
 
             nearbyLaunch = RiverLaunchPoint.FindInRange(playerPosition);
             nearbyBalloon = BalloonLaunchPoint.FindInRange(playerPosition); // NEW (balloon)
+            nearbySkis = SkiLaunchPoint.FindInRange(playerPosition);        // NEW (ski)
             nearbyPickup = CollectiblePickup.FindInRange(playerPosition);   // NEW (pickup)
             nearbyNpc = TalkableNPC.FindInRange(playerPosition);            // NEW (dialogue)
             nearbyVehicle = DrivableVehicle.FindInRange(playerPosition);    // NEW (swap): any car, not just the last one
@@ -418,6 +426,7 @@ namespace RelaxingDrive.Player
             PromptTarget target =
                 nearbyLaunch != null ? PromptTarget.Board :
                 nearbyBalloon != null ? PromptTarget.Balloon : // NEW (balloon)
+                nearbySkis != null ? PromptTarget.Skis :       // NEW (ski)
                 nearbyPickup != null ? PromptTarget.Pickup :   // NEW (pickup)
                 nearbyNpc != null ? PromptTarget.Talk :        // NEW (dialogue)
                 carAvailable ? PromptTarget.Car :
@@ -440,6 +449,7 @@ namespace RelaxingDrive.Player
             {
                 case PromptTarget.Board:   ShowPrompt(nearbyLaunch.PromptText); break;
                 case PromptTarget.Balloon: ShowPrompt(nearbyBalloon.PromptText); break; // NEW (balloon)
+                case PromptTarget.Skis:    ShowPrompt(nearbySkis.PromptText); break;    // NEW (ski)
                 case PromptTarget.Pickup:  ShowPrompt(nearbyPickup.PromptText); break;  // NEW (pickup)
                 case PromptTarget.Talk:    ShowPrompt(nearbyNpc.PromptText); break;     // NEW (dialogue)
                 case PromptTarget.Car:     ShowPrompt(nearbyVehicle.PromptText); break; // NEW (swap)
@@ -475,6 +485,12 @@ namespace RelaxingDrive.Player
                     Debug.Log("[OnFootState] Interact pressed near balloon - climbing in");
                     HidePrompt();
                     stateManager.SwitchToBallooning(nearbyBalloon.Balloon);
+                    break;
+
+                case PromptTarget.Skis: // NEW (ski)
+                    Debug.Log("[OnFootState] Interact pressed near skis - putting them on");
+                    HidePrompt();
+                    stateManager.SwitchToSkiing(nearbySkis.Skis);
                     break;
 
                 case PromptTarget.Pickup: // NEW (pickup)
@@ -733,8 +749,8 @@ namespace RelaxingDrive.Player
                 stateManager.WalkingCameraObject.SetActive(false);
             }
 
-            // FloatingState and BallooningState turn the character and walking
-            // camera straight back on; DrivingState leaves them off.
+            // FloatingState, BallooningState and SkiingState turn the character and
+            // walking camera straight back on; DrivingState leaves them off.
         }
     }
 }

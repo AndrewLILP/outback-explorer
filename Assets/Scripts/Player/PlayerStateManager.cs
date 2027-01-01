@@ -29,14 +29,20 @@
 //     new car is the player's car (RCC_SceneManager + camera target).
 //   - Systems that read CarGameObject / VehicleController live (HUD, speed limit,
 //     FuelPump, water respawn) follow the swap with no changes.
+//
+// UPDATED (1 Jan 2027, skiing): changes marked "NEW (ski)".
+//   - SkiingState added (skiing down a run)
+//   - IsSkiing, SwitchToSkiing(skis)
+//   - ActivePlayerTransform returns the character while skiing, so animal
+//     sightings work on the slope.
 using UnityEngine;
 using RelaxingDrive.Core;
-using RelaxingDrive.World; // NEW (river / balloon / swap): RiverCraftMover, BalloonMover, DrivableVehicle
+using RelaxingDrive.World; // NEW (river / balloon / swap / ski): RiverCraftMover, BalloonMover, DrivableVehicle, SkiRunMover
 
 namespace RelaxingDrive.Player
 {
     /// <summary>
-    /// Manages player state transitions between Driving, OnFoot, Floating and Ballooning.
+    /// Manages player state transitions between Driving, OnFoot, Floating, Ballooning and Skiing.
     /// Implements State Pattern - delegates behavior to current state.
     /// Singleton for easy access from other systems.
     ///
@@ -58,7 +64,7 @@ namespace RelaxingDrive.Player
 
         /// <summary>
         /// Fired AFTER the new state's Enter() has run, so listeners can safely
-        /// check IsDriving / IsOnFoot / IsFloating / IsBallooning. Passes the new state.
+        /// check IsDriving / IsOnFoot / IsFloating / IsBallooning / IsSkiing. Passes the new state.
         /// </summary>
         public event System.Action<PlayerState> OnStateChanged;
 
@@ -97,6 +103,7 @@ namespace RelaxingDrive.Player
         private OnFootState onFootState;
         private FloatingState floatingState;     // NEW (river)
         private BallooningState ballooningState; // NEW (balloon)
+        private SkiingState skiingState;         // NEW (ski)
 
         private IVehicleController vehicleController;
         private bool vehicleReady = false;
@@ -114,6 +121,7 @@ namespace RelaxingDrive.Player
         public bool IsOnFoot => currentState is OnFootState;
         public bool IsFloating => currentState is FloatingState;       // NEW (river)
         public bool IsBallooning => currentState is BallooningState;   // NEW (balloon)
+        public bool IsSkiing => currentState is SkiingState;           // NEW (ski)
 
         // NEW (fuel): while true, the player can't get into ANY car.
         // Set by FuelPump while refuelling; could be reused later (e.g. a cutscene).
@@ -122,12 +130,12 @@ namespace RelaxingDrive.Player
         // IActivePlayerProvider: the transform the player is currently controlling.
         // VisitZone (and later systems) ask this instead of checking states themselves.
         // Returns null before the RCC car has spawned, which VisitZone safely ignores.
-        // NEW (river / balloon): while floating or ballooning, the character rides
-        // the craft, so it's the answer.
+        // NEW (river / balloon / ski): while floating, ballooning or skiing, the
+        // character rides the craft, so it's the answer.
         // NEW (swap): reads carGameObject live, so it follows a car swap automatically.
         public Transform ActivePlayerTransform =>
             IsDriving ? (carGameObject != null ? carGameObject.transform : null) :
-            (IsOnFoot || IsFloating || IsBallooning) ? (playerCharacter != null ? playerCharacter.transform : null) :
+            (IsOnFoot || IsFloating || IsBallooning || IsSkiing) ? (playerCharacter != null ? playerCharacter.transform : null) :
             null;
 
         private void Awake()
@@ -163,6 +171,7 @@ namespace RelaxingDrive.Player
             onFootState = new OnFootState(this);
             floatingState = new FloatingState(this);     // NEW (river)
             ballooningState = new BallooningState(this); // NEW (balloon)
+            skiingState = new SkiingState(this);         // NEW (ski)
 
             if (carGameObject != null)
             {
@@ -333,7 +342,7 @@ namespace RelaxingDrive.Player
 
         /// <summary>
         /// NEW (river): go on foot at a given spot instead of beside the car
-        /// (e.g. stepping off a river craft at the landing, or out of the balloon).
+        /// (e.g. stepping off a river craft at the landing, out of the balloon, or off the skis).
         /// </summary>
         public void SwitchToOnFootAt(Vector3 position, Quaternion rotation)
         {
@@ -368,6 +377,20 @@ namespace RelaxingDrive.Player
             }
             ballooningState.SetBalloon(balloon);
             ChangeState(ballooningState);
+        }
+
+        /// <summary>
+        /// NEW (ski): put on skis and start the run. Only allowed on foot.
+        /// </summary>
+        public void SwitchToSkiing(SkiRunMover skis)
+        {
+            if (!IsOnFoot || skis == null || !skis.IsReady || playerCharacter == null)
+            {
+                Debug.LogWarning("[PlayerStateManager] Cannot switch to Skiing - must be on foot with skis that are ready.");
+                return;
+            }
+            skiingState.SetSkis(skis);
+            ChangeState(skiingState);
         }
 
         /// <summary>
