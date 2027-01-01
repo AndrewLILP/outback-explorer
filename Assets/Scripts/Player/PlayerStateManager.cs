@@ -35,6 +35,12 @@
 //   - IsSkiing, SwitchToSkiing(skis)
 //   - ActivePlayerTransform returns the character while skiing, so animal
 //     sightings work on the slope.
+//
+// UPDATED (1 Jan 2027, chairlift): changes marked "NEW (lift)".
+//   - ChairliftState added (riding the chairlift)
+//   - IsOnChairlift, SwitchToChairlift(boardingPoint)
+//   - ActivePlayerTransform returns the character on the lift too, so animals
+//     can be spotted from the chair.
 using UnityEngine;
 using RelaxingDrive.Core;
 using RelaxingDrive.World; // NEW (river / balloon / swap / ski): RiverCraftMover, BalloonMover, DrivableVehicle, SkiRunMover
@@ -42,7 +48,7 @@ using RelaxingDrive.World; // NEW (river / balloon / swap / ski): RiverCraftMove
 namespace RelaxingDrive.Player
 {
     /// <summary>
-    /// Manages player state transitions between Driving, OnFoot, Floating, Ballooning and Skiing.
+    /// Manages player state transitions between Driving, OnFoot, Floating, Ballooning, Skiing and Chairlift.
     /// Implements State Pattern - delegates behavior to current state.
     /// Singleton for easy access from other systems.
     ///
@@ -104,6 +110,7 @@ namespace RelaxingDrive.Player
         private FloatingState floatingState;     // NEW (river)
         private BallooningState ballooningState; // NEW (balloon)
         private SkiingState skiingState;         // NEW (ski)
+        private ChairliftState chairliftState;   // NEW (lift)
 
         private IVehicleController vehicleController;
         private bool vehicleReady = false;
@@ -122,6 +129,7 @@ namespace RelaxingDrive.Player
         public bool IsFloating => currentState is FloatingState;       // NEW (river)
         public bool IsBallooning => currentState is BallooningState;   // NEW (balloon)
         public bool IsSkiing => currentState is SkiingState;           // NEW (ski)
+        public bool IsOnChairlift => currentState is ChairliftState;   // NEW (lift)
 
         // NEW (fuel): while true, the player can't get into ANY car.
         // Set by FuelPump while refuelling; could be reused later (e.g. a cutscene).
@@ -135,7 +143,7 @@ namespace RelaxingDrive.Player
         // NEW (swap): reads carGameObject live, so it follows a car swap automatically.
         public Transform ActivePlayerTransform =>
             IsDriving ? (carGameObject != null ? carGameObject.transform : null) :
-            (IsOnFoot || IsFloating || IsBallooning || IsSkiing) ? (playerCharacter != null ? playerCharacter.transform : null) :
+            (IsOnFoot || IsFloating || IsBallooning || IsSkiing || IsOnChairlift) ? (playerCharacter != null ? playerCharacter.transform : null) :
             null;
 
         private void Awake()
@@ -172,6 +180,7 @@ namespace RelaxingDrive.Player
             floatingState = new FloatingState(this);     // NEW (river)
             ballooningState = new BallooningState(this); // NEW (balloon)
             skiingState = new SkiingState(this);         // NEW (ski)
+            chairliftState = new ChairliftState(this);   // NEW (lift)
 
             if (carGameObject != null)
             {
@@ -391,6 +400,20 @@ namespace RelaxingDrive.Player
             }
             skiingState.SetSkis(skis);
             ChangeState(skiingState);
+        }
+
+        /// <summary>
+        /// NEW (lift): wait for a chair and ride up. Only allowed on foot.
+        /// </summary>
+        public void SwitchToChairlift(ChairliftBoardingPoint point)
+        {
+            if (!IsOnFoot || point == null || !point.CanBoard || playerCharacter == null)
+            {
+                Debug.LogWarning("[PlayerStateManager] Cannot ride the chairlift - must be on foot at a lift that's running.");
+                return;
+            }
+            chairliftState.SetBoardingPoint(point);
+            ChangeState(chairliftState);
         }
 
         /// <summary>

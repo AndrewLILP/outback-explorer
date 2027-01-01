@@ -11,6 +11,14 @@
 // End:   SkiRunMover fades out, moves everyone to the top, then raises
 //        OnRunFinished -> back to OnFootState.
 //
+// UPDATED (1 Jan 2027, skiing pose): changes marked "NEW (pose)".
+//   - SkierPose bends the character into a skiing pose. It replaces the Starter
+//     Assets in-air animation, so the Animator now stays in its standing idle
+//     for the whole run (this also stops the walking "land" sound after jumps).
+//
+// UPDATED (1 Jan 2027, speed control): changes marked "NEW (speed)".
+//   - W / left stick up = tuck, S / left stick down = slow down.
+//
 // INPUT: reads Starter Assets' own move and jump values. Those actions are
 // already bound for keyboard AND gamepad, so no Input Actions changes are needed.
 
@@ -26,6 +34,10 @@ namespace RelaxingDrive.Player
         // that put the skis on doesn't also jump (same guard as OnFootState).
         private const float JumpGuardSeconds = 0.3f;
 
+        // NEW (speed): forward/back is ignored until the stick is pushed this far, so a
+        // slightly diagonal push while steering doesn't speed up or slow down.
+        private const float SpeedDeadzone = 0.3f;
+
         // Pickups are measured from the chest, not the feet.
         private const float ChestHeight = 1f;
 
@@ -39,9 +51,9 @@ namespace RelaxingDrive.Player
         private StarterAssetsInputs inputs;
         private Transform cameraTarget;
         private Animator animator;
+        private SkierPose pose; // NEW (pose)
 
         private float jumpGuardUntil;
-        private bool shownInAir;
         private CollectiblePickup lastPickup; // tried once, so a bad pickup can't log every frame
 
         public SkiingState(PlayerStateManager manager) : base(manager) { }
@@ -69,7 +81,8 @@ namespace RelaxingDrive.Player
             animator = player.GetComponent<Animator>();
             SetAnimatorFloat("Speed", 0f);
             SetAnimatorBool("Jump", false);
-            ShowInAir(false);
+            SetAnimatorBool("Grounded", true);
+            SetAnimatorBool("FreeFall", false);
 
             // 3. Input. StarterAssetsInputs keeps listening even with the walk controller off.
             inputs = player.GetComponent<StarterAssetsInputs>();
@@ -93,6 +106,10 @@ namespace RelaxingDrive.Player
             skis.OnRunFinished += HandleRunFinished;
             skis.Launch();
 
+            // 6. NEW (pose): bend the knees.
+            FindPose();
+            pose.Begin(skis);
+
             Debug.Log($"[SkiingState] Skiing '{skis.Route.name}'");
         }
 
@@ -104,21 +121,49 @@ namespace RelaxingDrive.Player
             if (skis.Mode == SkiRunMover.SkiMode.Returning) return;
 
             cameraLook.Tick(Time.deltaTime);
-            if (skis.IsGrounded == shownInAir) ShowInAir(!skis.IsGrounded);
             CollectNearbyPickup();
+        }
+
+        /// <summary>NEW (pose): use the SkierPose on the character, or add one and say so.</summary>
+        private void FindPose()
+        {
+            if (pose == null) pose = player.GetComponent<SkierPose>();
+            if (pose != null) return;
+
+            pose = player.gameObject.AddComponent<SkierPose>();
+            Debug.LogWarning($"[SkiingState] '{player.name}' had no SkierPose - added one with default settings. " +
+                             "Add it to the character in the Inspector to tune the pose.");
         }
 
         private void ReadInput()
         {
             if (inputs == null) return;
 
-            if (skis.Mode == SkiRunMover.SkiMode.Skiing) skis.SetSteerInput(inputs.move.x);
+            if (skis.Mode == SkiRunMover.SkiMode.Skiing)
+            {
+                Vector2 move = CircleToSquare(inputs.move); // NEW (speed)
+                skis.SetSteerInput(move.x);
+
+                float push = Mathf.InverseLerp(SpeedDeadzone, 1f, Mathf.Abs(move.y));
+                skis.SetSpeedInput(push * Mathf.Sign(move.y));
+            }
 
             // Starter Assets leaves 'jump' true until someone uses it, so always clear
             // it. That way holding the button never jumps twice.
             if (!inputs.jump) return;
             inputs.jump = false;
             if (Time.time >= jumpGuardUntil) skis.RequestJump();
+        }
+
+        /// <summary>
+        /// NEW (speed): W + D arrives as (0.7, 0.7), because input is limited to a circle.
+        /// For walking that's right; here it would make steering weaker whenever you tuck.
+        /// Stretching the circle out to a square gives full steering AND full tuck.
+        /// </summary>
+        private static Vector2 CircleToSquare(Vector2 move)
+        {
+            float largest = Mathf.Max(Mathf.Abs(move.x), Mathf.Abs(move.y));
+            return largest > 0.01f ? move * (move.magnitude / largest) : Vector2.zero;
         }
 
         /// <summary>
@@ -137,7 +182,7 @@ namespace RelaxingDrive.Player
         /// <summary>Screen is black and the player is at the top: point the camera the way they now face.</summary>
         private void HandleMovedToTop()
         {
-            ShowInAir(false);
+            if (pose != null) pose.End(); // NEW (pose): off the skis, stand normally
             cameraLook.Begin(cameraTarget, inputs);
         }
 
@@ -150,7 +195,7 @@ namespace RelaxingDrive.Player
         {
             Debug.Log("[SkiingState] ========== EXITING SKIING STATE ==========");
 
-            ShowInAir(false);
+            if (pose != null) pose.End(); // NEW (pose)
 
             if (skis != null)
             {
@@ -166,14 +211,6 @@ namespace RelaxingDrive.Player
         }
 
         #region Animator (only sets parameters that exist, so another rig logs no warnings)
-
-        /// <summary>Borrows Starter Assets' in-air pose. Update() only calls this when it changes.</summary>
-        private void ShowInAir(bool inAir)
-        {
-            shownInAir = inAir;
-            SetAnimatorBool("Grounded", !inAir);
-            SetAnimatorBool("FreeFall", inAir);
-        }
 
         private void SetAnimatorFloat(string parameter, float value)
         {

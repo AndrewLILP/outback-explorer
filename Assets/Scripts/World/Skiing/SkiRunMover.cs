@@ -22,6 +22,20 @@
 //     view. Before, their own rotation was overwritten when Play started.
 //   - Logs where the skis are waiting, to check against where you're standing.
 //
+// UPDATED (1 Jan 2027, skiing pose): changes marked "NEW (pose)".
+//   - Lean, SnowTilt and SkiRotation let SkierPose match the body to the skis.
+//
+// UPDATED (1 Jan 2027, snow spray and sound): changes marked "NEW (effects)".
+//   - IsMoving, Speed and Speed01 tell SkiSpray and SkiSound how hard to work.
+//     This class still knows nothing about particles or audio.
+//
+// UPDATED (1 Jan 2027, speed control): changes marked "NEW (speed)".
+//   - SetSpeedInput(): forward = tuck (faster), back = brake (slower). Let go and
+//     the skier eases back to Run Speed. Braking never stops them completely.
+//   - Tuck, Brake and Edging tell the pose, spray and sound what's happening.
+//   - The slow-down before the end now always fits the space left, however fast
+//     the skier arrives.
+//
 // SETUP:
 //   Ski_Run_01            <- empty + PathRoute (UNTICK Loop). 5-10 child empties
 //                            down the middle of the slope, top to bottom, on the snow.
@@ -60,6 +74,16 @@ namespace RelaxingDrive.World
         [Tooltip("The skier slows down over this many metres before the end.")]
         [SerializeField, Min(0f)] private float slowDownLength = 25f;
         [SerializeField, Min(0.5f)] private float finishSpeed = 3f;
+
+        [Header("Speed control (NEW)")]
+        [Tooltip("Top speed in a full tuck, as a multiple of Run Speed. 1.5 = half as fast again.")]
+        [SerializeField, Range(1f, 2.5f)] private float tuckSpeedFactor = 1.5f;
+        [Tooltip("Slowest speed while braking, as a multiple of Run Speed. Never 0, so nobody gets stuck.")]
+        [SerializeField, Range(0.15f, 1f)] private float brakeSpeedFactor = 0.35f;
+        [Tooltip("How quickly the skier slows down, in metres per second, every second.")]
+        [SerializeField, Min(0.5f)] private float braking = 6f;
+        [Tooltip("Sideways speed while fully tucked, compared with normal. Lower = wider turns.")]
+        [SerializeField, Range(0.2f, 1f)] private float tuckSteering = 0.7f;
 
         [Header("Steering")]
         [Tooltip("Metres from the centre line to each edge of the run.")]
@@ -125,6 +149,7 @@ namespace RelaxingDrive.World
         private float speed;           // current forward speed
         private float lateralSpeed;    // current sideways speed (smoothed, so turns feel like carves)
         private float steerInput;      // -1 to 1
+        private float speedInput;      // NEW (speed): -1 = brake, 1 = tuck
         private float verticalSpeed;   // only used in the air
         private bool grounded = true;
         private float jumpBufferTimer;
@@ -143,6 +168,43 @@ namespace RelaxingDrive.World
         public bool IsReady => enabled && mode == SkiMode.Ready;
         public bool IsGrounded => grounded;
         public PathRoute Route => route;
+
+        /// <summary>NEW (effects): gliding down the run (including the last few metres under the fade).</summary>
+        public bool IsMoving => mode == SkiMode.Skiing || mode == SkiMode.Finishing;
+
+        /// <summary>NEW (effects): forward speed in metres per second.</summary>
+        public float Speed => speed;
+
+        /// <summary>NEW (effects): forward speed as a share of Run Speed, 0 to 1.</summary>
+        public float Speed01 => Mathf.Clamp01(speed / runSpeed);
+
+        /// <summary>NEW (speed): how far into a tuck, 0 to 1 (smoothed).</summary>
+        public float Tuck { get; private set; }
+
+        /// <summary>NEW (speed): how hard the skier is braking, 0 to 1 (smoothed).</summary>
+        public float Brake { get; private set; }
+
+        /// <summary>
+        /// NEW (speed): how hard the ski edges are digging in, 0 to 1 - from a carve or
+        /// from braking. Braking counts for less once the skier is already going slowly.
+        /// </summary>
+        public float Edging
+        {
+            get
+            {
+                float stillSlowing = Mathf.InverseLerp(runSpeed * brakeSpeedFactor, runSpeed, speed);
+                return Mathf.Max(Mathf.Abs(lean), Brake * Mathf.Lerp(0.25f, 1f, stillSlowing));
+            }
+        }
+
+        /// <summary>NEW (pose): smoothed steering, -1 (left) to 1 (right).</summary>
+        public float Lean => lean;
+
+        /// <summary>NEW (pose): the tilt from level ground to the snow under the skis.</summary>
+        public Quaternion SnowTilt { get; private set; } = Quaternion.identity;
+
+        /// <summary>NEW (pose): which way the skis point, including slope tilt and carve.</summary>
+        public Quaternion SkiRotation { get; private set; } = Quaternion.identity;
 
         #region Setup
 
@@ -263,6 +325,9 @@ namespace RelaxingDrive.World
         /// <summary>-1 = left, 1 = right.</summary>
         public void SetSteerInput(float value) => steerInput = Mathf.Clamp(value, -1f, 1f);
 
+        /// <summary>NEW (speed): 1 = full tuck, 0 = cruise, -1 = full brake.</summary>
+        public void SetSpeedInput(float value) => speedInput = Mathf.Clamp(value, -1f, 1f);
+
         /// <summary>Ask for a jump. Remembered briefly, so pressing just before landing still works.</summary>
         public void RequestJump()
         {
@@ -289,16 +354,19 @@ namespace RelaxingDrive.World
             jumpBufferTimer -= dt;
             bumpTimer -= dt;
 
-            // --- 1. Forward: ease towards the target speed, which drops near the end. ---
-            float remaining = route.TotalLength - distance;
-            float runOut = slowDownLength > 0f ? Mathf.Clamp01(remaining / slowDownLength) : 1f;
-            float targetSpeed = Mathf.Lerp(Mathf.Min(finishSpeed, runSpeed), runSpeed, runOut);
-            speed = Mathf.MoveTowards(speed, targetSpeed, acceleration * dt);
+            // --- 1. Forward: ease towards the target speed. In the air there's nothing to push against. ---
+            if (grounded)
+            {
+                float targetSpeed = GetTargetSpeed(route.TotalLength - distance);
+                float change = speed > targetSpeed ? braking : acceleration;
+                speed = Mathf.MoveTowards(speed, targetSpeed, change * dt);
+            }
             distance = Mathf.Min(distance + speed * dt, route.TotalLength);
 
             // --- 2. Sideways: speed eases in and out, which is what makes it feel like a carve. ---
             float response = grounded ? carveResponse : carveResponse * airControl;
-            lateralSpeed = Mathf.Lerp(lateralSpeed, steerInput * steerSpeed, 1f - Mathf.Exp(-response * dt));
+            float sideSpeed = steerSpeed * Mathf.Lerp(1f, tuckSteering, Tuck); // NEW (speed)
+            lateralSpeed = Mathf.Lerp(lateralSpeed, steerInput * sideSpeed, 1f - Mathf.Exp(-response * dt));
             lateral += lateralSpeed * dt;
             if (Mathf.Abs(lateral) > halfWidth)
             {
@@ -374,8 +442,26 @@ namespace RelaxingDrive.World
             }
 
             // --- 7. Nearly there: start the fade while still gliding. ---
-            if (mode == SkiMode.Skiing && route.TotalLength - distance <= finishSpeed * fadeOutSeconds)
+            if (mode == SkiMode.Skiing && route.TotalLength - distance <= Mathf.Max(finishSpeed, speed) * fadeOutSeconds)
                 StartCoroutine(ReturnToTop());
+        }
+
+        /// <summary>
+        /// NEW (speed): the speed the player is asking for, held back near the end of the run.
+        /// From v² = u² + 2as: the fastest we can go now and still slow to finishSpeed in
+        /// the metres that are left.
+        /// </summary>
+        private float GetTargetSpeed(float remaining)
+        {
+            float wanted = speedInput >= 0f
+                ? runSpeed * Mathf.Lerp(1f, tuckSpeedFactor, speedInput)
+                : runSpeed * Mathf.Lerp(1f, brakeSpeedFactor, -speedInput);
+
+            float end = Mathf.Min(finishSpeed, wanted);
+            float runOut = slowDownLength > 0f ? Mathf.Clamp01(remaining / slowDownLength) : 1f;
+            float gentle = Mathf.Lerp(end, wanted, runOut);
+            float canStillStop = Mathf.Sqrt(end * end + 2f * braking * 0.8f * Mathf.Max(0f, remaining - end * fadeOutSeconds));
+            return Mathf.Min(gentle, canStillStop);
         }
 
         /// <summary>
@@ -393,15 +479,23 @@ namespace RelaxingDrive.World
 
         private void UpdateVisual(float dt)
         {
-            if (skiVisual == null) return;
-
             lean = Mathf.Lerp(lean, steerInput, 1f - Mathf.Exp(-5f * dt));
+
+            // NEW (speed): only while the player is in control, so the pose settles at the end.
+            float control = mode == SkiMode.Skiing ? speedInput : 0f;
+            float ease = 1f - Mathf.Exp(-6f * dt);
+            Tuck = Mathf.Lerp(Tuck, Mathf.Max(0f, control), ease);
+            Brake = Mathf.Lerp(Brake, Mathf.Max(0f, -control), ease);
 
             // Only the skis tilt with the slope and carve. The root stays upright,
             // so the rider and the camera do too.
             Quaternion tilt = Quaternion.FromToRotation(Vector3.up, snowNormal);
             Quaternion carve = Quaternion.Euler(0f, lean * carveYawDegrees, -lean * carveRollDegrees);
-            skiVisual.rotation = tilt * transform.rotation * carve * visualOffset; // NEW (fix): visualOffset
+            SnowTilt = tilt;                                 // NEW (pose)
+            SkiRotation = tilt * transform.rotation * carve; // NEW (pose)
+
+            if (skiVisual != null)
+                skiVisual.rotation = SkiRotation * visualOffset; // NEW (fix): visualOffset
         }
 
         private void CarryRider()
@@ -422,6 +516,7 @@ namespace RelaxingDrive.World
         {
             mode = SkiMode.Finishing; // Glide() keeps running under the fade
             steerInput = 0f;
+            speedInput = 0f;
 
             if (screenFade != null)
             {
@@ -456,6 +551,9 @@ namespace RelaxingDrive.World
             speed = 0f;
             lateralSpeed = 0f;
             steerInput = 0f;
+            speedInput = 0f;
+            Tuck = 0f;
+            Brake = 0f;
             verticalSpeed = 0f;
             jumpBufferTimer = 0f;
             bumpTimer = 0f;

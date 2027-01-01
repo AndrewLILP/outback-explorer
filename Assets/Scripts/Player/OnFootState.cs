@@ -80,6 +80,18 @@
 //   - A sixth on-foot interaction: putting on skis
 //     (SkiLaunchPoint -> PlayerStateManager.SwitchToSkiing).
 //     Priority: board, balloon, skis, pickup, NPC, car.
+//
+// UPDATED (1 Jan 2027, chairlift): changes marked "NEW (lift)".
+//   - A seventh on-foot interaction: riding the chairlift
+//     (ChairliftBoardingPoint -> PlayerStateManager.SwitchToChairlift).
+//     Priority: board, balloon, skis, lift, pickup, NPC, car.
+//
+// UPDATED (1 Jan 2027, fast travel): changes marked "NEW (travel)".
+//   - An eighth on-foot interaction: fast travel (FastTravelPoint.Travel).
+//     Priority: board, balloon, skis, lift, pickup, NPC, fast travel, car.
+//   - While the screen is black the player is held still by zeroing their input
+//     every frame. ThirdPersonController stays ON, because it also turns the
+//     camera to face the right way after arriving.
 using UnityEngine;
 using RelaxingDrive.Core;  // NEW (dialogue): DialogueManager
 using RelaxingDrive.World;
@@ -91,7 +103,7 @@ namespace RelaxingDrive.Player
     /// State when player is walking around (not in car).
     /// Handles character controller movement and interaction detection.
     /// Shows an input-aware "[E] / (A) Enter Car", "Drive Pickup", "Hop on board",
-    /// "Climb in", "Put on skis", "Talk" or "Pick up ..." prompt.
+    /// "Climb in", "Put on skis", "Talk", "Travel to ..." or "Pick up ..." prompt.
     ///
     /// Supports two walking-controller paths:
     /// - Starter Assets ThirdPersonController (RCC/Steam scene) - that component
@@ -104,8 +116,8 @@ namespace RelaxingDrive.Player
     /// </summary>
     public class OnFootState : PlayerState
     {
-        // NEW (river / balloon / dialogue / pickup / ski): what the Interact button would do right now.
-        private enum PromptTarget { None, Car, Board, Balloon, Talk, Pickup, Skis }
+        // NEW (river / balloon / dialogue / pickup / ski / lift / travel): what the Interact button would do right now.
+        private enum PromptTarget { None, Car, Board, Balloon, Talk, Pickup, Skis, Lift, Travel }
 
         // NEW (river): camera tilt (degrees down) when arriving somewhere, e.g. off the SUP.
         // Matches FloatingState's default view so the hand-off feels continuous.
@@ -132,6 +144,13 @@ namespace RelaxingDrive.Player
         private RiverLaunchPoint nearbyLaunch;
         private BalloonLaunchPoint nearbyBalloon; // NEW (balloon)
         private SkiLaunchPoint nearbySkis;        // NEW (ski)
+        private ChairliftBoardingPoint nearbyLift; // NEW (lift)
+
+        // NEW (travel): fast travel point in reach, the one the prompt currently names,
+        // and whether we're holding the player still for a trip.
+        private FastTravelPoint nearbyTravel;
+        private FastTravelPoint promptedTravel;
+        private bool isTravelling;
 
         // NEW (dialogue): NPC in reach, and conversation state
         private TalkableNPC nearbyNpc;
@@ -162,7 +181,7 @@ namespace RelaxingDrive.Player
 
         /// <summary>
         /// NEW (river): the next Enter() places the player here instead of beside the car.
-        /// Used once, then forgotten. Also used by the balloon's step-off spot and the skis.
+        /// Used once, then forgotten. Also used by the balloon's step-off spot, the skis and fast travel.
         /// </summary>
         public void SetArrivalPoint(Vector3 position, Quaternion rotation)
         {
@@ -182,12 +201,19 @@ namespace RelaxingDrive.Player
             nearbyLaunch = null;
             nearbyBalloon = null; // NEW (balloon)
             nearbySkis = null;    // NEW (ski)
+            nearbyLift = null;    // NEW (lift)
             nearbyNpc = null;     // NEW (dialogue)
             isTalking = false;    // NEW (dialogue)
             nearbyPickup = null;  // NEW (pickup)
             promptedPickup = null; // NEW (pickup)
             nearbyVehicle = null;   // NEW (swap)
             promptedVehicle = null; // NEW (swap)
+            nearbyTravel = null;    // NEW (travel)
+            promptedTravel = null;  // NEW (travel)
+
+            // NEW (travel): a trip re-enters this state to move the player. The screen is
+            // still black at that moment, so keep holding them still until it finishes.
+            isTravelling = FastTravelPoint.IsTravelling;
 
             // Detect which walking controller this scene's playerCharacter uses.
             // Starter Assets' ThirdPersonController owns its own CharacterController,
@@ -327,6 +353,17 @@ namespace RelaxingDrive.Player
             // before Starter Assets reads it.
             if (Time.time < jumpGuardUntil) ClearJumpRequest();
 
+            // NEW (travel): behind the fade - no walking, no targets, no other interactions.
+            if (isTravelling)
+            {
+                if (FastTravelPoint.IsTravelling)
+                {
+                    ResetStarterInputs();
+                    return;
+                }
+                isTravelling = false; // trip over, carry on as normal this frame
+            }
+
             // NEW (dialogue): mid-conversation, Interact only advances the dialogue.
             // No walking (legacy path), no target checks, no other interactions.
             if (isTalking)
@@ -405,9 +442,9 @@ namespace RelaxingDrive.Player
         }
 
         /// <summary>
-        /// NEW (river / balloon / dialogue / pickup / swap / ski): works out what Interact would do right now
-        /// (board, balloon, skis, pickup, NPC, car or nothing) and only touches the prompt when that changes.
-        /// Priority: board, balloon, skis, pickup, NPC, car - the more specific, closer-range things win.
+        /// NEW (river / balloon / dialogue / pickup / swap / ski / lift / travel): works out what Interact would
+        /// do right now (board, balloon, skis, lift, pickup, NPC, fast travel, car or nothing) and only touches
+        /// the prompt when that changes. The more specific, closer-range things win.
         /// </summary>
         private void UpdateInteractionTarget()
         {
@@ -416,8 +453,10 @@ namespace RelaxingDrive.Player
             nearbyLaunch = RiverLaunchPoint.FindInRange(playerPosition);
             nearbyBalloon = BalloonLaunchPoint.FindInRange(playerPosition); // NEW (balloon)
             nearbySkis = SkiLaunchPoint.FindInRange(playerPosition);        // NEW (ski)
+            nearbyLift = ChairliftBoardingPoint.FindInRange(playerPosition); // NEW (lift)
             nearbyPickup = CollectiblePickup.FindInRange(playerPosition);   // NEW (pickup)
             nearbyNpc = TalkableNPC.FindInRange(playerPosition);            // NEW (dialogue)
+            nearbyTravel = FastTravelPoint.FindInRange(playerPosition);     // NEW (travel)
             nearbyVehicle = DrivableVehicle.FindInRange(playerPosition);    // NEW (swap): any car, not just the last one
 
             // NEW (fuel): while a car is refuelling, no car is a target - no prompt, no entry.
@@ -427,8 +466,10 @@ namespace RelaxingDrive.Player
                 nearbyLaunch != null ? PromptTarget.Board :
                 nearbyBalloon != null ? PromptTarget.Balloon : // NEW (balloon)
                 nearbySkis != null ? PromptTarget.Skis :       // NEW (ski)
+                nearbyLift != null ? PromptTarget.Lift :       // NEW (lift)
                 nearbyPickup != null ? PromptTarget.Pickup :   // NEW (pickup)
                 nearbyNpc != null ? PromptTarget.Talk :        // NEW (dialogue)
+                nearbyTravel != null ? PromptTarget.Travel :   // NEW (travel)
                 carAvailable ? PromptTarget.Car :
                 PromptTarget.None;
 
@@ -440,18 +481,24 @@ namespace RelaxingDrive.Player
             // NEW (swap): same for cars ("Enter Car" -> "Drive Pickup").
             bool vehicleChanged = target == PromptTarget.Car && nearbyVehicle != promptedVehicle;
 
-            if (target == currentTarget && !pickupChanged && !vehicleChanged) return;
+            // NEW (travel): same for two fast travel points side by side.
+            bool travelChanged = target == PromptTarget.Travel && nearbyTravel != promptedTravel;
+
+            if (target == currentTarget && !pickupChanged && !vehicleChanged && !travelChanged) return;
             currentTarget = target;
             promptedPickup = target == PromptTarget.Pickup ? nearbyPickup : null; // NEW (pickup)
             promptedVehicle = target == PromptTarget.Car ? nearbyVehicle : null;  // NEW (swap)
+            promptedTravel = target == PromptTarget.Travel ? nearbyTravel : null; // NEW (travel)
 
             switch (target)
             {
                 case PromptTarget.Board:   ShowPrompt(nearbyLaunch.PromptText); break;
                 case PromptTarget.Balloon: ShowPrompt(nearbyBalloon.PromptText); break; // NEW (balloon)
                 case PromptTarget.Skis:    ShowPrompt(nearbySkis.PromptText); break;    // NEW (ski)
+                case PromptTarget.Lift:    ShowPrompt(nearbyLift.PromptText); break;    // NEW (lift)
                 case PromptTarget.Pickup:  ShowPrompt(nearbyPickup.PromptText); break;  // NEW (pickup)
                 case PromptTarget.Talk:    ShowPrompt(nearbyNpc.PromptText); break;     // NEW (dialogue)
+                case PromptTarget.Travel:  ShowPrompt(nearbyTravel.PromptText); break;  // NEW (travel)
                 case PromptTarget.Car:     ShowPrompt(nearbyVehicle.PromptText); break; // NEW (swap)
                 default:                   HidePrompt(); break;
             }
@@ -493,6 +540,12 @@ namespace RelaxingDrive.Player
                     stateManager.SwitchToSkiing(nearbySkis.Skis);
                     break;
 
+                case PromptTarget.Lift: // NEW (lift)
+                    Debug.Log("[OnFootState] Interact pressed near chairlift - waiting for a chair");
+                    HidePrompt();
+                    stateManager.SwitchToChairlift(nearbyLift);
+                    break;
+
                 case PromptTarget.Pickup: // NEW (pickup)
                     Debug.Log($"[OnFootState] Interact pressed near pickup '{nearbyPickup.name}' - picking up");
                     PickUp(nearbyPickup);
@@ -501,6 +554,11 @@ namespace RelaxingDrive.Player
                 case PromptTarget.Talk: // NEW (dialogue)
                     Debug.Log($"[OnFootState] Interact pressed near NPC '{nearbyNpc.name}' - talking");
                     StartTalking(nearbyNpc);
+                    break;
+
+                case PromptTarget.Travel: // NEW (travel)
+                    Debug.Log($"[OnFootState] Interact pressed near '{nearbyTravel.name}' - fast travelling");
+                    StartTravelling(nearbyTravel);
                     break;
 
                 case PromptTarget.Car:
@@ -561,7 +619,8 @@ namespace RelaxingDrive.Player
         /// While the character is hidden (driving) its PlayerInput is off, so the
         /// "stick released / mouse stopped" event never arrives - the last look
         /// value stays stuck and the camera spins forever after getting out.
-        /// Only used on Enter/Exit: mid-walk we must not wipe what the player is holding.
+        /// Used on Enter/Exit, and every frame of a fast travel to hold the player
+        /// still: in normal walking we must not wipe what the player is holding.
         /// </summary>
         private void ResetStarterInputs()
         {
@@ -575,6 +634,25 @@ namespace RelaxingDrive.Player
             starterInputs.move = Vector2.zero;
             starterInputs.look = Vector2.zero;
         }
+
+        #region Fast travel (NEW)
+
+        /// <summary>
+        /// NEW (travel): start the trip and hold the player still. The point runs the
+        /// fade and the move itself; Update() lets go when it says the trip is over.
+        /// </summary>
+        private void StartTravelling(FastTravelPoint point)
+        {
+            if (!point.Travel()) return;
+
+            isTravelling = true;
+            HidePrompt();
+            currentTarget = PromptTarget.None; // so a prompt at the other end counts as a change
+            promptedTravel = null;
+            ResetStarterInputs();
+        }
+
+        #endregion
 
         #region Pickup (NEW)
 
